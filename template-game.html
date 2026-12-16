@@ -65,6 +65,9 @@ const SETTINGS = {
   lives:       3,                       // CHANGE THIS: how many hits you can take
   speedUpEvery: 50,                     // CHANGE THIS: enemies speed up every X points
   spriteSize:  40,                      // CHANGE THIS: how big everything is
+  newStarEvery: 8,                     // CHANGE THIS: seconds between extra stars appearing
+  maxStars:    12,                     // CHANGE THIS: most stars on screen at once
+  enemyRamp:   0.25,                   // CHANGE THIS: chasers get this much faster each minute (0.25 = +25%/min)
 };
 
 /* ============================================================
@@ -78,6 +81,7 @@ document.getElementById("title").textContent = SETTINGS.gameTitle;
 document.title = SETTINGS.gameTitle;
 
 let player, stars, enemies, score, lives, playing, paused, muted, invincibleUntil, keys, touchTarget;
+let startTime = 0, lastStarSpawn = 0;
 let best = Number(localStorage.getItem("templateGameBest") || 0);
 document.getElementById("best").textContent = best;
 
@@ -88,6 +92,8 @@ function reset() {
   for (let i = 0; i < SETTINGS.enemyCount; i++) spawnEnemy();
   for (let i = 0; i < 3; i++) spawnStar();
   score = 0;
+  startTime = 0;
+  lastStarSpawn = 0;
   lives = SETTINGS.lives;
   invincibleUntil = 0;
   updateHud();
@@ -105,7 +111,8 @@ function spawnEnemy() {
     x = Math.random() * W;
     y = Math.random() * H;
   } while (Math.hypot(x - player.x, y - player.y) < 220);
-  enemies.push({ x, y });
+  // Each chaser has its own speed: some lazy, some speedy (0.7x to 1.3x).
+  enemies.push({ x, y, speedFactor: 0.7 + Math.random() * 0.6 });
 }
 
 function updateHud() {
@@ -148,13 +155,25 @@ function step(now) {
   player.x = Math.max(half, Math.min(W - half, player.x));
   player.y = Math.max(half, Math.min(H - half, player.y));
 
+  // --- More stars appear as time goes on ---
+  if (!startTime) { startTime = now; lastStarSpawn = now; }
+  if (now - lastStarSpawn > SETTINGS.newStarEvery * 1000 && stars.length < SETTINGS.maxStars) {
+    spawnStar();
+    lastStarSpawn = now;
+  }
+
   // --- Move the enemies toward the player ---
-  const speedBoost = 1 + Math.floor(score / SETTINGS.speedUpEvery) * 0.15;
+  // Chasers slowly get faster the longer you survive, and each one
+  // has its own speedFactor, so no two chasers move alike.
+  const minutesAlive = (now - startTime) / 60000;
+  const timeRamp = Math.min(2.5, 1 + minutesAlive * SETTINGS.enemyRamp);
+  const speedBoost = timeRamp * (1 + Math.floor(score / SETTINGS.speedUpEvery) * 0.1);
   for (const e of enemies) {
     const ex = player.x - e.x, ey = player.y - e.y;
     const d = Math.hypot(ex, ey) || 1;
-    e.x += (ex / d) * SETTINGS.enemySpeed * speedBoost;
-    e.y += (ey / d) * SETTINGS.enemySpeed * speedBoost;
+    const sp = SETTINGS.enemySpeed * e.speedFactor * speedBoost;
+    e.x += (ex / d) * sp;
+    e.y += (ey / d) * sp;
   }
 
   // --- Collect stars ---

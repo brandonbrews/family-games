@@ -46,7 +46,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 
 | Date | Game | Who | What we learned |
 |---|---|---|---|
-| — | — | — | First playtests pending (winter break) |
+| 2026-12-16 | Star Collector (+ Tweak Panel) | Dad | Redesign: extra star spawns every 8s (max 12 on screen); each chaser has its own speed (0.7x–1.3x) and all ramp +25%/minute survived (cap 2.5x) |
 
 ## Ideas parking lot
 
@@ -65,3 +65,4 @@ or a playtest teaches us something. One line per game in the table; details belo
 | 2026-12-16 | Tweak Panel is step 1, before any code | Boys' syntax ability TBD; easiest possible start |
 | 2026-12-16 | Well-Trained Mind / trivium stages guide content choices | Bowden grammar stage, Asa grammar→logic hinge |
 | 2026-12-16 | This ledger lives in the repo as `GAMES.md` | Travels with the code; kids and AI can both update it |
+| 2026-12-16 | Repo live: `brandonbrews/family-games`, https://brandonbrews.github.io/family-games/ | Verified live Dec 16; bookmark on both Chromebooks |
