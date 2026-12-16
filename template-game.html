@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Template Game — Change Me!</title>
+<style>
+  /* ===== How the page looks. Change the colors! ===== */
+  body {
+    margin: 0;
+    background: #10142b;          /* CHANGE THIS: page background color */
+    color: #ffffff;
+    font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+    text-align: center;
+    overflow: hidden;
+    touch-action: none;
+  }
+  h1 { margin: 10px 0 2px; font-size: 28px; }
+  #hud { font-size: 20px; margin: 4px 0 8px; }
+  #hud span { margin: 0 14px; }
+  canvas {
+    background: #1b2150;          /* CHANGE THIS: game arena color */
+    border: 4px solid #ffd93d;    /* CHANGE THIS: border color */
+    border-radius: 12px;
+    max-width: 96vw;
+  }
+  #msg { font-size: 18px; min-height: 26px; margin-top: 8px; }
+  button {
+    font-size: 18px; padding: 8px 22px; margin-top: 6px;
+    border: none; border-radius: 999px; cursor: pointer;
+    background: #ffd93d; color: #10142b; font-weight: bold;
+  }
+  .hint { opacity: 0.75; font-size: 14px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1 id="title">⭐ Star Collector ⭐</h1>
+<div id="hud">
+  <span>Score: <b id="score">0</b></span>
+  <span>Lives: <b id="lives">❤️❤️❤️</b></span>
+  <span>Best: <b id="best">0</b></span>
+</div>
+<canvas id="game" width="640" height="440"></canvas>
+<div id="msg">Collect the stars. Don't let the comets touch you!</div>
+<button id="startBtn">▶ Start</button>
+<div class="hint">Move: arrow keys, WASD, or drag with finger/mouse &nbsp;•&nbsp; P = pause &nbsp;•&nbsp; M = mute</div>
+
+<script>
+"use strict";
+/* ============================================================
+   ⭐ SETTINGS — CHANGE THESE FIRST! ⭐
+   This is the fun part. Change a number or an emoji,
+   save the file, refresh the page, and see what happens.
+   ============================================================ */
+const SETTINGS = {
+  gameTitle:   "⭐ Star Collector ⭐",  // CHANGE THIS: your game's name
+  playerEmoji: "🚀",                    // CHANGE THIS: try 🐱 🐠 🦖 🍕
+  collectEmoji:"⭐",                    // CHANGE THIS: try 🍎 💎 🧀 🐭
+  enemyEmoji:  "☄️",                    // CHANGE THIS: try 🦈 🐝 👾 🔥
+  playerSpeed: 4.2,                     // CHANGE THIS: bigger = faster you
+  enemySpeed:  1.15,                    // CHANGE THIS: bigger = faster enemies
+  enemyCount:  3,                       // CHANGE THIS: how many enemies chase you
+  starPoints:  10,                      // CHANGE THIS: points for each collect
+  lives:       3,                       // CHANGE THIS: how many hits you can take
+  speedUpEvery: 50,                     // CHANGE THIS: enemies speed up every X points
+  spriteSize:  40,                      // CHANGE THIS: how big everything is
+};
+
+/* ============================================================
+   THE GAME. You can read this, but you don't have to change it.
+   When you want a new feature, ask the AI to change this part.
+   ============================================================ */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+document.getElementById("title").textContent = SETTINGS.gameTitle;
+document.title = SETTINGS.gameTitle;
+
+let player, stars, enemies, score, lives, playing, paused, muted, invincibleUntil, keys, touchTarget;
+let best = Number(localStorage.getItem("templateGameBest") || 0);
+document.getElementById("best").textContent = best;
+
+function reset() {
+  player = { x: W / 2, y: H / 2 };
+  stars = [];
+  enemies = [];
+  for (let i = 0; i < SETTINGS.enemyCount; i++) spawnEnemy();
+  for (let i = 0; i < 3; i++) spawnStar();
+  score = 0;
+  lives = SETTINGS.lives;
+  invincibleUntil = 0;
+  updateHud();
+}
+
+function spawnStar() {
+  const m = SETTINGS.spriteSize;
+  stars.push({ x: m + Math.random() * (W - 2 * m), y: m + Math.random() * (H - 2 * m) });
+}
+
+function spawnEnemy() {
+  // Enemies start at a random edge, far from the player.
+  let x, y;
+  do {
+    x = Math.random() * W;
+    y = Math.random() * H;
+  } while (Math.hypot(x - player.x, y - player.y) < 220);
+  enemies.push({ x, y });
+}
+
+function updateHud() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("lives").textContent = "❤️".repeat(Math.max(0, lives)) || "💔";
+  document.getElementById("best").textContent = best;
+}
+
+function beep(freq, ms) {
+  if (muted) return;
+  try {
+    const ac = beep.ac || (beep.ac = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + ms / 1000);
+    o.connect(g).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + ms / 1000);
+  } catch (e) { /* sound is optional */ }
+}
+
+function step(now) {
+  if (!playing || paused) return;
+
+  // --- Move the player ---
+  let dx = 0, dy = 0;
+  if (keys.ArrowLeft || keys.a) dx -= 1;
+  if (keys.ArrowRight || keys.d) dx += 1;
+  if (keys.ArrowUp || keys.w) dy -= 1;
+  if (keys.ArrowDown || keys.s) dy += 1;
+  if (touchTarget) {
+    const tx = touchTarget.x - player.x, ty = touchTarget.y - player.y;
+    const d = Math.hypot(tx, ty);
+    if (d > 6) { dx = tx / d; dy = ty / d; }
+  }
+  const len = Math.hypot(dx, dy) || 1;
+  player.x += (dx / len) * SETTINGS.playerSpeed;
+  player.y += (dy / len) * SETTINGS.playerSpeed;
+  const half = SETTINGS.spriteSize / 2;
+  player.x = Math.max(half, Math.min(W - half, player.x));
+  player.y = Math.max(half, Math.min(H - half, player.y));
+
+  // --- Move the enemies toward the player ---
+  const speedBoost = 1 + Math.floor(score / SETTINGS.speedUpEvery) * 0.15;
+  for (const e of enemies) {
+    const ex = player.x - e.x, ey = player.y - e.y;
+    const d = Math.hypot(ex, ey) || 1;
+    e.x += (ex / d) * SETTINGS.enemySpeed * speedBoost;
+    e.y += (ey / d) * SETTINGS.enemySpeed * speedBoost;
+  }
+
+  // --- Collect stars ---
+  stars = stars.filter(s => {
+    if (Math.hypot(s.x - player.x, s.y - player.y) < SETTINGS.spriteSize * 0.9) {
+      score += SETTINGS.starPoints;
+      beep(880, 120);
+      spawnStar();
+      updateHud();
+      return false;
+    }
+    return true;
+  });
+
+  // --- Enemy hits ---
+  if (now > invincibleUntil) {
+    for (const e of enemies) {
+      if (Math.hypot(e.x - player.x, e.y - player.y) < SETTINGS.spriteSize * 0.85) {
+        lives -= 1;
+        beep(160, 300);
+        invincibleUntil = now + 1500;   // 1.5 seconds of safety after a hit
+        updateHud();
+        if (lives <= 0) return gameOver();
+        break;
+      }
+    }
+  }
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = SETTINGS.spriteSize + "px serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const s of stars) ctx.fillText(SETTINGS.collectEmoji, s.x, s.y);
+  for (const e of enemies) ctx.fillText(SETTINGS.enemyEmoji, e.x, e.y);
+  // Blink while invincible so you can see you're safe.
+  if (!(now < invincibleUntil && Math.floor(now / 120) % 2 === 0)) {
+    ctx.fillText(SETTINGS.playerEmoji, player.x, player.y);
+  }
+  if (paused) {
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 42px sans-serif";
+    ctx.fillText("⏸ Paused", W / 2, H / 2);
+  }
+}
+
+function loop(now) {
+  step(now);
+  draw(now);
+  if (playing) requestAnimationFrame(loop);
+}
+
+function gameOver() {
+  playing = false;
+  if (score > best) {
+    best = score;
+    localStorage.setItem("templateGameBest", best);
+  }
+  updateHud();
+  document.getElementById("msg").textContent =
+    "Game over! You scored " + score + ". Press Start to play again.";
+  document.getElementById("startBtn").textContent = "▶ Play again";
+  beep(220, 500);
+}
+
+function start() {
+  reset();
+  playing = true;
+  paused = false;
+  document.getElementById("msg").textContent = "Go! Collect " + SETTINGS.collectEmoji + " and dodge " + SETTINGS.enemyEmoji + "!";
+  document.getElementById("startBtn").textContent = "↻ Restart";
+  requestAnimationFrame(loop);
+}
+
+document.getElementById("startBtn").addEventListener("click", start);
+
+keys = {};
+window.addEventListener("keydown", e => {
+  keys[e.key] = true;
+  if (e.key.startsWith("Arrow")) e.preventDefault();
+  if (e.key === "p" || e.key === "P") paused = !paused;
+  if (e.key === "m" || e.key === "M") muted = !muted;
+  if (e.key === " " && !playing) { e.preventDefault(); start(); }
+});
+window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+function canvasPos(evt) {
+  const r = canvas.getBoundingClientRect();
+  const t = evt.touches ? evt.touches[0] : evt;
+  return {
+    x: (t.clientX - r.left) * (W / r.width),
+    y: (t.clientY - r.top) * (H / r.height),
+  };
+}
+canvas.addEventListener("pointerdown", e => { touchTarget = canvasPos(e); });
+canvas.addEventListener("pointermove", e => { if (touchTarget) touchTarget = canvasPos(e); });
+window.addEventListener("pointerup", () => { touchTarget = null; });
+
+// Draw the starting scene so the page isn't blank before Start.
+reset();
+draw(0);
+</script>
+</body>
+</html>

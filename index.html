@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 Our Game Arcade</title>
+<style>
+  body {
+    margin: 0; padding: 24px 16px 48px;
+    background: #10142b; color: #fff;
+    font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+    text-align: center;
+  }
+  h1 { font-size: 40px; margin: 8px 0 4px; }
+  p.sub { opacity: 0.8; margin: 0 0 28px; }
+  .grid {
+    display: flex; flex-wrap: wrap; gap: 18px;
+    justify-content: center; max-width: 900px; margin: 0 auto;
+  }
+  a.card, .card {
+    width: 240px; padding: 22px 16px; border-radius: 16px;
+    background: #1b2150; border: 3px solid #ffd93d;
+    color: #fff; text-decoration: none;
+    transition: transform 0.12s ease;
+  }
+  a.card:hover { transform: scale(1.04) rotate(-1deg); }
+  .card .big { font-size: 56px; display: block; margin-bottom: 8px; }
+  .card .name { font-size: 22px; font-weight: bold; display: block; }
+  .card .desc { font-size: 15px; opacity: 0.85; display: block; margin-top: 6px; }
+  .card.empty { border-style: dashed; opacity: 0.65; }
+  footer { margin-top: 36px; opacity: 0.65; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<h1>🎮 Our Game Arcade</h1>
+<p class="sub">Games we made ourselves. Click one to play!</p>
+
+<div class="grid">
+
+  <!-- ===== ADD A NEW GAME: copy one of these cards and change the link, emoji, and words. ===== -->
+
+  <a class="card" href="tweak-game.html">
+    <span class="big">🎛️</span>
+    <span class="name">Star Collector: Tweak Panel</span>
+    <span class="desc">Start here! Move the sliders and make the game yours — no code needed.</span>
+  </a>
+
+  <a class="card" href="template-game.html">
+    <span class="big">🚀</span>
+    <span class="name">Star Collector</span>
+    <span class="desc">Collect stars, dodge comets. This is the template — remix it!</span>
+  </a>
+
+  <a class="card" href="star-catcher.html">
+    <span class="big">🧺</span>
+    <span class="name">Star Catcher</span>
+    <span class="desc">Catch falling stars in your basket. Dodge the meteors!</span>
+  </a>
+
+  <a class="card" href="capital-quest.html">
+    <span class="big">🗺️</span>
+    <span class="name">Capital Quest</span>
+    <span class="desc">Road trip! Name state capitals and collect all 50 stamps.</span>
+  </a>
+
+  <div class="card empty">
+    <span class="big">❓</span>
+    <span class="name">Your Next Game</span>
+    <span class="desc">This spot is waiting for a game you invent.</span>
+  </div>
+
+</div>
+
+<footer>Made with a computer, a keyboard, and big ideas.</footer>
+
+</body>
+</html>
