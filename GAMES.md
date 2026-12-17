@@ -46,7 +46,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 
 | Date | Game | Who | What we learned |
 |---|---|---|---|
-| 2026-12-16 | Capital Quest | Dad | Added tile-grid US map: asked state lights up gold, stamped states turn green |
+| 2026-12-16 | Capital Quest | Dad | Mystery mode: ? tile, click for region → initials → name hints, -3 pts each. Added tile-grid US map: asked state lights up gold, stamped states turn green |
 | 2026-12-16 | Star Collector (+ Tweak Panel) | Dad | Redesign: extra star spawns every 8s (max 12 on screen); each chaser has its own speed (0.7x–1.3x) and all ramp +25%/minute survived (cap 2.5x) |
 
 ## Ideas parking lot

@@ -41,7 +41,7 @@
 
 <div class="controls">
   Region: <select id="region"><option>All</option><option>West</option><option>Midwest</option><option>South</option><option>Northeast</option></select>
-  Mode: <select id="mode"><option value="choice">Pick the answer</option><option value="type">Type the answer (harder!)</option></select>
+  Mode: <select id="mode"><option value="choice">Pick the answer</option><option value="type">Type the answer (harder!)</option><option value="mystery">🕵️ Mystery state (hardest!)</option></select>
   <button id="newtrip" style="font-size:15px;padding:7px 14px">🔄 New trip</button>
 </div>
 
@@ -68,7 +68,7 @@
 "use strict";
 const DATA = [{"state": "Alabama", "capital": "Montgomery", "region": "South"}, {"state": "Alaska", "capital": "Juneau", "region": "West"}, {"state": "Arizona", "capital": "Phoenix", "region": "West"}, {"state": "Arkansas", "capital": "Little Rock", "region": "South"}, {"state": "California", "capital": "Sacramento", "region": "West"}, {"state": "Colorado", "capital": "Denver", "region": "West"}, {"state": "Connecticut", "capital": "Hartford", "region": "Northeast"}, {"state": "Delaware", "capital": "Dover", "region": "South"}, {"state": "Florida", "capital": "Tallahassee", "region": "South"}, {"state": "Georgia", "capital": "Atlanta", "region": "South"}, {"state": "Hawaii", "capital": "Honolulu", "region": "West"}, {"state": "Idaho", "capital": "Boise", "region": "West"}, {"state": "Illinois", "capital": "Springfield", "region": "Midwest"}, {"state": "Indiana", "capital": "Indianapolis", "region": "Midwest"}, {"state": "Iowa", "capital": "Des Moines", "region": "Midwest"}, {"state": "Kansas", "capital": "Topeka", "region": "Midwest"}, {"state": "Kentucky", "capital": "Frankfort", "region": "South"}, {"state": "Louisiana", "capital": "Baton Rouge", "region": "South"}, {"state": "Maine", "capital": "Augusta", "region": "Northeast"}, {"state": "Maryland", "capital": "Annapolis", "region": "South"}, {"state": "Massachusetts", "capital": "Boston", "region": "Northeast"}, {"state": "Michigan", "capital": "Lansing", "region": "Midwest"}, {"state": "Minnesota", "capital": "Saint Paul", "region": "Midwest"}, {"state": "Mississippi", "capital": "Jackson", "region": "South"}, {"state": "Missouri", "capital": "Jefferson City", "region": "Midwest"}, {"state": "Montana", "capital": "Helena", "region": "West"}, {"state": "Nebraska", "capital": "Lincoln", "region": "Midwest"}, {"state": "Nevada", "capital": "Carson City", "region": "West"}, {"state": "New Hampshire", "capital": "Concord", "region": "Northeast"}, {"state": "New Jersey", "capital": "Trenton", "region": "Northeast"}, {"state": "New Mexico", "capital": "Santa Fe", "region": "West"}, {"state": "New York", "capital": "Albany", "region": "Northeast"}, {"state": "North Carolina", "capital": "Raleigh", "region": "South"}, {"state": "North Dakota", "capital": "Bismarck", "region": "Midwest"}, {"state": "Ohio", "capital": "Columbus", "region": "Midwest"}, {"state": "Oklahoma", "capital": "Oklahoma City", "region": "South"}, {"state": "Oregon", "capital": "Salem", "region": "West"}, {"state": "Pennsylvania", "capital": "Harrisburg", "region": "Northeast"}, {"state": "Rhode Island", "capital": "Providence", "region": "Northeast"}, {"state": "South Carolina", "capital": "Columbia", "region": "South"}, {"state": "South Dakota", "capital": "Pierre", "region": "Midwest"}, {"state": "Tennessee", "capital": "Nashville", "region": "South"}, {"state": "Texas", "capital": "Austin", "region": "South"}, {"state": "Utah", "capital": "Salt Lake City", "region": "West"}, {"state": "Vermont", "capital": "Montpelier", "region": "Northeast"}, {"state": "Virginia", "capital": "Richmond", "region": "South"}, {"state": "Washington", "capital": "Olympia", "region": "West"}, {"state": "West Virginia", "capital": "Charleston", "region": "South"}, {"state": "Wisconsin", "capital": "Madison", "region": "Midwest"}, {"state": "Wyoming", "capital": "Cheyenne", "region": "West"}];
 const $ = id => document.getElementById(id);
-let score=0, streak=0, current=null, locked=false;
+let score=0, streak=0, current=null, locked=false, hintLevel=0;
 let mastered = new Set(JSON.parse(localStorage.getItem("capitalQuestStamps")||"[]"));
 let correctInRow = JSON.parse(localStorage.getItem("capitalQuestProgress")||"{}");
 let weights = {}; // missed states get higher weight = appear sooner
@@ -87,9 +87,23 @@ function renderMap(){
     const state = byPos[c+","+r];
     const div = document.createElement("div");
     if (state){
-      div.className = "tile" + (mastered.has(state) ? " mastered" : "") + (current && current.state===state ? " current" : "");
-      div.textContent = TILE_ABBR[state];
-      div.title = state;
+      const isCurrent = current && current.state===state;
+      const mystery = $("mode").value==="mystery" && isCurrent && !locked;
+      div.className = "tile" + (mastered.has(state) ? " mastered" : "") + (isCurrent ? " current" : "");
+      if (mystery && hintLevel===0){ div.textContent = "?"; div.title = "Click for a hint!"; }
+      else if (mystery && hintLevel===1){ div.textContent = "?"; div.title = "Click for another hint!"; }
+      else if (mystery && hintLevel===2){ div.textContent = TILE_ABBR[state]; div.style.opacity = "0.45"; div.title = "Click to reveal the name"; }
+      else { div.textContent = TILE_ABBR[state]; div.title = state; }
+      if (mystery){
+        div.style.cursor = "pointer";
+        div.onclick = () => {
+          if (hintLevel < 3) hintLevel++;
+          if (hintLevel===1) $("msg").textContent = "💡 Hint: it's in the " + current.region + " region. (-3 points)";
+          if (hintLevel===2) $("msg").textContent = "💡 Hint: those are its initials. (-6 points)";
+          if (hintLevel===3) $("msg").textContent = "💡 It's " + current.state + "! Now name its capital. (-9 points)";
+          renderMap();
+        };
+      }
     }
     map.appendChild(div);
   }
@@ -111,15 +125,15 @@ function updateHud(){ renderMap(); $("score").textContent=score; $("streak").tex
 function save(){ localStorage.setItem("capitalQuestStamps",JSON.stringify([...mastered])); localStorage.setItem("capitalQuestProgress",JSON.stringify(correctInRow)); }
 
 function next(){
-  locked=false; current=pick();
+  locked=false; hintLevel=0; current=pick();
   $("car").style.transform="translateX("+(Math.random()*160-80)+"px)";
-  $("question").textContent="What is the capital of "+current.state+"?";
+  $("question").textContent = $("mode").value==="mystery" ? "🕵️ Which state is marked ? — name its capital! (Click the ? for hints)" : "What is the capital of "+current.state+"?";
   renderMap();
   $("msg").textContent="";
   const mode=$("mode").value;
-  $("typebox").style.display = mode==="type" ? "block":"none";
-  $("choices").style.display = mode==="type" ? "none":"grid";
-  if(mode==="type"){ $("answer").value=""; $("answer").focus(); return; }
+  $("typebox").style.display = mode!=="choice" ? "block":"none";
+  $("choices").style.display = mode!=="choice" ? "none":"grid";
+  if(mode!=="choice"){ $("answer").value=""; $("answer").focus(); return; }
   const others=shuffle(DATA.filter(d=>d.state!==current.state)).slice(0,3);
   const opts=shuffle([current,...others]);
   $("choices").innerHTML="";
@@ -133,7 +147,7 @@ function judge(right,btn){
   if(locked) return; locked=true;
   if(right){
     if(btn) btn.classList.add("right");
-    streak++; const pts=10+Math.min(streak,10); score+=pts;
+    streak++; const pts=Math.max(1, 10+Math.min(streak,10) - ($("mode").value==="mystery" ? hintLevel*3 : 0)); score+=pts;
     weights[current.state]=Math.max(0.3,weights[current.state]*0.5);
     correctInRow[current.state]=(correctInRow[current.state]||0)+1;
     let extra="";
@@ -147,7 +161,7 @@ function judge(right,btn){
     $("msg").textContent="❌ Not quite — the capital of "+current.state+" is "+current.capital+". You'll see this one again soon!";
     [...$("choices").children].forEach(b=>{ if(b.textContent===current.capital) b.classList.add("right"); });
   }
-  save(); updateHud();
+  save(); updateHud(); renderMap();
   setTimeout(next, right?1400:2600);
 }
 $("check").onclick=()=>{
