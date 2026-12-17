@@ -14,7 +14,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Star Collector (template) | Space | Editing SETTINGS code | Grammar | ✅ Done | `template-game.html` |
 | Star Catcher | Space | Remix example | Grammar | ✅ Done | `star-catcher.html` |
 | Capital Quest | Road trip 🚗 | US state capitals | Grammar | 🧪 Playtesting | `capital-quest.html` |
-| Space Pig Math | Space 🐷 | Multiplication fluency, division, missing-number | Grammar→Logic | 📝 Planned | see `SPACE-PIG-PLAN.md` |
+| Space Swine Sums | Space 🐷 | Multiplication fluency, division, missing-number; Bowden add/sub track | Grammar→Logic | 🧪 Playtesting | `space-swine-sums.html` (plan: `SPACE-PIG-PLAN.md`) |
 | World Capitals | Explorer/passport 🌍 | Countries & capitals by continent | Grammar | 💡 Idea | — |
 | Flag Detective | Detective 🔍 | Identify countries by flag | Grammar | 💡 Idea | — |
 | Landmark Treasure Hunt | Treasure map 🗺️ | Rivers, mountains, landmarks | Grammar | 💡 Idea | — |

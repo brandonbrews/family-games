@@ -1,8 +1,7 @@
-# 🚀 Math Blaster — Design Plan
+# 🐷 Space Swine Sums — Design Plan
 
-*Our improved version of Space Pig Math. Working title only — the boys pick
-the real name and hero (Astro Axolotl? Captain Capybara? Space Pig's cousin?).
-First names only in credits, as always.*
+*Our improved version of Space Pig Math. Named Space Swine Sums by Dad,
+2026-12-16. First names only in credits, as always.*
 
 ## What Space Pig Math did well (steal these)
 

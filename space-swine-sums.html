@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🐷 Space Swine Sums 🚀</title>
+<style>
+  body { margin:0; background:#0d1026; color:#fff; font-family:"Comic Sans MS","Chalkboard SE",system-ui,sans-serif; text-align:center; }
+  h1 { margin:10px 0 2px; font-size:30px; }
+  .sub { opacity:.8; margin:0 0 8px; }
+  #hud { font-size:19px; margin:6px 0; }
+  #hud span { margin:0 12px; }
+  #problem { font-size:40px; font-weight:bold; margin:8px 0; min-height:52px; color:#ffd93d; }
+  canvas { background:#151a3d; border:4px solid #ff8fab; border-radius:14px; max-width:96vw; touch-action:none; }
+  #msg { min-height:28px; font-size:19px; margin:10px 0 4px; }
+  .controls { margin:8px 0; font-size:16px; }
+  select, input[type=text] { font-size:17px; padding:7px; border-radius:10px; border:2px solid #ff8fab; font-family:inherit; }
+  button { font-size:18px; padding:10px 24px; border:none; border-radius:999px; background:#ffd93d; color:#0d1026; font-weight:bold; cursor:pointer; font-family:inherit; }
+  .hint { opacity:.7; font-size:14px; margin:8px 0 24px; }
+  #stars { font-size:17px; }
+</style>
+</head>
+<body>
+<h1>🐷 Space Swine Sums 🚀</h1>
+<p class="sub">Blast the asteroid with the right answer. Rescue the crew, one sum at a time!</p>
+
+<div class="controls">
+  Pilot: <select id="player"><option>Asa</option><option>Bowden</option></select>
+  Mission: <select id="stage"></select>
+  Mode: <select id="mode">
+    <option value="blaster">🔫 Blaster</option>
+    <option value="type">⌨️ Type Attack</option>
+  </select>
+</div>
+<div id="stars"></div>
+<div id="hud">
+  <span>⭐ Score: <b id="score">0</b></span>
+  <span>🔥 Streak: <b id="streak">0</b></span>
+  <span>❤️ Lives: <b id="lives">3</b></span>
+  <span>🐷 Crew rescued: <b id="crew">0</b></span>
+</div>
+<div id="problem">Press Start, pilot!</div>
+<canvas id="game" width="680" height="460"></canvas>
+<div id="typebox" style="display:none; margin-top:10px;">
+  <input type="text" id="answer" inputmode="numeric" placeholder="Type the answer..." autocomplete="off">
+  <button id="check">Blast!</button>
+</div>
+<div id="msg"></div>
+<button id="start">▶ Start mission</button>
+<p class="hint">Move: arrow keys / A,D / drag &nbsp;•&nbsp; Shoot: SPACE or tap an asteroid &nbsp;•&nbsp; Wrong answers teach — they never cost a life.</p>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $("game"), ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+
+/* Missions in fluency order. Bowden flies the addition/subtraction track
+   in the same ship — same game, his level. */
+const MISSIONS = {
+  Asa: [
+    { name:"Stage 1: ×2 ×5 ×10", tables:[2,5,10], kind:"mul" },
+    { name:"Stage 2: ×3 ×4", tables:[3,4], kind:"mul" },
+    { name:"Stage 3: ×6 ×9", tables:[6,9], kind:"mul" },
+    { name:"Stage 4: ×7 ×8", tables:[7,8], kind:"mul" },
+    { name:"Stage 5: ×11 ×12 + mixed", tables:[11,12,6,7,8,9], kind:"mul" },
+    { name:"Division Dash ÷", tables:[2,3,4,5,6,7,8,9,10,11,12], kind:"div" },
+    { name:"Missing Number ?×", tables:[2,3,4,5,6,7,8,9,10,11,12], kind:"missing" },
+  ],
+  Bowden: [
+    { name:"Stage 1: Add to 10", max:10, kind:"add" },
+    { name:"Stage 2: Add to 20", max:20, kind:"add" },
+    { name:"Stage 3: Subtract to 20", max:20, kind:"sub" },
+    { name:"Stage 4: Add & Subtract to 100", max:100, kind:"addsub" },
+  ]
+};
+const CREW = ["🐷","🐽","🦸","👩‍🚀","🧑‍🚀","🤖","🦄","🐙"];
+
+let ship, asteroids, bullets, particles, problem, score, streak, lives, playing=false, keys={}, touchX=null;
+let waveCorrect = 0, waveTotal = 0;   // for stars/unlock: 10 correct at 90% clears a mission
+
+function saveKey(){ return "spaceSwine_" + $("player").value; }
+function loadSave(){
+  try { return JSON.parse(localStorage.getItem(saveKey())) || { unlocked:1, stars:{}, crew:0, factWeights:{} }; }
+  catch(e){ return { unlocked:1, stars:{}, crew:0, factWeights:{} }; }
+}
+function storeSave(s){ localStorage.setItem(saveKey(), JSON.stringify(s)); }
+
+function fillStages(){
+  const save = loadSave(), list = MISSIONS[$("player").value];
+  $("stage").innerHTML = "";
+  list.forEach((m,i)=>{
+    const o = document.createElement("option");
+    o.value = i;
+    o.textContent = (i < save.unlocked ? "" : "🔒 ") + m.name;
+    o.disabled = i >= save.unlocked;
+    $("stage").appendChild(o);
+  });
+  $("crew").textContent = save.crew;
+  $("stars").textContent = list.map((m,i)=> "★".repeat(save.stars[i]||0) + "☆".repeat(3-(save.stars[i]||0))).join("  ");
+}
+$("player").onchange = fillStages;
+
+function mission(){ return MISSIONS[$("player").value][Number($("stage").value)]; }
+function rand(n){ return Math.floor(Math.random()*n); }
+
+/* Fact picker: facts you miss come back more often (spaced repetition). */
+function pickFact(m){
+  const save = loadSave();
+  const facts = [];
+  if (m.tables) for (const t of m.tables) for (let b=2;b<=12;b++) facts.push([t,b]);
+  let total = 0;
+  const weights = facts.map(f=>{ const w = save.factWeights[f.join("x")] || 1; total += w; return w; });
+  let roll = Math.random()*total;
+  for (let i=0;i<facts.length;i++){ roll -= weights[i]; if (roll<=0) return facts[i]; }
+  return facts[facts.length-1];
+}
+function bumpFact(fact, right){
+  if (!fact) return;
+  const save = loadSave(), k = fact.join("x");
+  const w = save.factWeights[k] || 1;
+  save.factWeights[k] = right ? Math.max(0.3, w*0.5) : Math.min(6, w*2.5);
+  storeSave(save);
+}
+
+function newProblem(){
+  const m = mission();
+  let text, answer, fact=null;
+  if (m.kind==="mul"){ fact = pickFact(m); text = fact[0]+" × "+fact[1]+" = ?"; answer = fact[0]*fact[1]; }
+  else if (m.kind==="div"){ fact = pickFact(m); text = (fact[0]*fact[1])+" ÷ "+fact[0]+" = ?"; answer = fact[1]; }
+  else if (m.kind==="missing"){ fact = pickFact(m); text = "? × "+fact[0]+" = "+(fact[0]*fact[1]); answer = fact[1]; }
+  else if (m.kind==="add"){ const a=rand(m.max), b=rand(m.max-a); text=a+" + "+b+" = ?"; answer=a+b; }
+  else if (m.kind==="sub"){ const a=rand(m.max), b=rand(a+1); text=a+" − "+b+" = ?"; answer=a-b; }
+  else { // addsub
+    if (Math.random()<0.5){ const a=rand(m.max), b=rand(m.max-a); text=a+" + "+b+" = ?"; answer=a+b; }
+    else { const a=rand(m.max), b=rand(a+1); text=a+" − "+b+" = ?"; answer=a-b; }
+  }
+  problem = { text, answer, fact };
+  $("problem").textContent = text;
+  spawnWave();
+}
+
+function wrongAnswers(answer){
+  const set = new Set();
+  const offsets = [1,-1,2,-2,10,-10,5,-5,3,-3];
+  while (set.size < 3){
+    const o = offsets[rand(offsets.length)];
+    const v = answer + o;
+    if (v > 0 && v !== answer) set.add(v);
+  }
+  return [...set];
+}
+function spawnWave(){
+  asteroids = [];
+  const values = [problem.answer, ...wrongAnswers(problem.answer)];
+  // shuffle
+  for (let i=values.length-1;i>0;i--){ const j=rand(i+1); [values[i],values[j]]=[values[j],values[i]]; }
+  const speed = 0.55 + Number($("stage").value)*0.12;
+  values.forEach((v,i)=>{
+    asteroids.push({
+      x: 90 + i*((W-180)/3) + (Math.random()*40-20),
+      y: -50 - Math.random()*70,
+      r: 42, value: v, correct: v===problem.answer,
+      vy: speed + Math.random()*0.35, wobble: Math.random()*Math.PI*2
+    });
+  });
+}
+
+function explode(x,y,big){
+  const n = big ? 42 : 20;
+  for (let i=0;i<n;i++) particles.push({
+    x, y, vx:(Math.random()-0.5)*(big?9:6), vy:(Math.random()-0.5)*(big?9:6),
+    life: 34+rand(22), emoji: ["💥","✨","⭐","🔥"][rand(4)]
+  });
+}
+function beep(freq,ms){
+  try{
+    const ac = beep.ac || (beep.ac = new (window.AudioContext||window.webkitAudioContext)());
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.frequency.value=freq; g.gain.setValueAtTime(0.1,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+ms/1000);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+ms/1000);
+  }catch(e){}
+}
+function hud(){ $("score").textContent=score; $("streak").textContent=streak; $("lives").textContent="❤️".repeat(Math.max(0,lives))||"💔"; }
+
+function answerRight(){
+  streak++; waveCorrect++; waveTotal++;
+  const pts = 10 + Math.min(streak,15)*2;
+  score += pts;
+  bumpFact(problem.fact, true);
+  $("msg").textContent = (streak>=10 ? "🔥 ON FIRE! " : streak>=5 ? "🌟 Super streak! " : "✅ ") +
+    problem.text.replace("?","") + problem.answer + "  +" + pts;
+  beep(880,130);
+  checkMissionClear();
+  hud(); newProblem();
+}
+function answerWrong(shownValue){
+  streak = 0; waveTotal++;
+  bumpFact(problem.fact, false);
+  $("msg").textContent = "💡 " + problem.text.replace("?","") + problem.answer +
+    " — remember that one, it'll come back soon!";
+  beep(200,260);
+  hud(); newProblem();
+}
+function checkMissionClear(){
+  if (waveCorrect < 10) return;
+  const acc = waveCorrect / Math.max(1,waveTotal);
+  const idx = Number($("stage").value), save = loadSave();
+  const stars = acc>=0.95 ? 3 : acc>=0.85 ? 2 : 1;
+  if (stars > (save.stars[idx]||0)) save.stars[idx] = stars;
+  if (idx+1 >= save.unlocked && idx+1 < MISSIONS[$("player").value].length){
+    save.unlocked = idx+2;
+    save.crew = Math.min(CREW.length, save.crew+1);
+    $("msg").textContent = "🎉 Mission clear! You rescued " + CREW[save.crew-1] + " — next mission unlocked!";
+  }
+  storeSave(save); fillStages(); $("stage").value = idx;
+  waveCorrect = 0; waveTotal = 0;
+}
+
+function shoot(){
+  if (!playing) return;
+  bullets.push({ x: ship.x, y: ship.y-34, vy: -9 });
+  beep(1200,60);
+}
+function step(){
+  if (!playing) return;
+  if (keys.ArrowLeft||keys.a) ship.x -= 6;
+  if (keys.ArrowRight||keys.d) ship.x += 6;
+  if (touchX!==null) ship.x += (touchX-ship.x)*0.25;
+  ship.x = Math.max(34, Math.min(W-34, ship.x));
+
+  for (const b of bullets) b.y += b.vy;
+  bullets = bullets.filter(b=>b.y>-20);
+  for (const a of asteroids){ a.y += a.vy; a.wobble += 0.03; a.x += Math.sin(a.wobble)*0.5; }
+  for (const p of particles){ p.x+=p.vx; p.y+=p.vy; p.life--; }
+  particles = particles.filter(p=>p.life>0);
+
+  // bullet hits
+  for (const b of [...bullets]){
+    for (const a of [...asteroids]){
+      if (Math.hypot(b.x-a.x, b.y-a.y) < a.r){
+        bullets.splice(bullets.indexOf(b),1);
+        explode(a.x,a.y,a.correct && streak>=4);
+        if (a.correct) answerRight();
+        else { asteroids.splice(asteroids.indexOf(a),1); answerWrong(a.value); }
+        return;
+      }
+    }
+  }
+  // asteroid escapes off the bottom
+  for (const a of [...asteroids]){
+    if (a.y > H+50){
+      if (a.correct){
+        lives--; streak=0; hud();
+        $("msg").textContent = "💡 It got away! " + problem.text.replace("?","") + problem.answer;
+        bumpFact(problem.fact,false);
+        if (lives<=0) return gameOver();
+        newProblem(); return;
+      }
+      asteroids.splice(asteroids.indexOf(a),1);
+    }
+  }
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // starfield
+  ctx.fillStyle="#fff";
+  for (let i=0;i<60;i++){ const x=(i*137)%W, y=(i*89 + performance.now()*0.02)%H; ctx.fillRect(x,y,2,2); }
+  for (const a of asteroids){
+    ctx.font = "64px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("☄️", a.x, a.y);
+    ctx.fillStyle="#0d1026"; ctx.font="bold 26px sans-serif";
+    ctx.fillText(a.value, a.x, a.y+4);
+    ctx.fillStyle="#fff";
+  }
+  ctx.fillStyle="#ffd93d";
+  for (const b of bullets) ctx.fillRect(b.x-3,b.y-12,6,16);
+  for (const p of particles){ ctx.font="20px serif"; ctx.fillText(p.emoji,p.x,p.y); }
+  ctx.font="58px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText("🐷", ship.x, ship.y);
+  ctx.font="30px serif";
+  ctx.fillText("🚀", ship.x, ship.y+34);
+}
+function loop(){ step(); draw(); if (playing) requestAnimationFrame(loop); }
+
+function start(){
+  ship = { x:W/2, y:H-64 }; bullets=[]; particles=[]; asteroids=[];
+  score=0; streak=0; lives=3; waveCorrect=0; waveTotal=0; playing=true;
+  $("typebox").style.display = $("mode").value==="type" ? "block":"none";
+  $("msg").textContent = "Go, " + $("player").value + "! Blast the right answer!";
+  $("start").textContent = "↻ Restart mission";
+  hud(); newProblem(); requestAnimationFrame(loop);
+  if ($("mode").value==="type") $("answer").focus();
+}
+function gameOver(){
+  playing=false;
+  $("msg").textContent = "Mission over — score " + score + ". The crew believes in you. Press Start to fly again!";
+  $("start").textContent = "▶ Start mission";
+  beep(220,500);
+}
+$("start").onclick = start;
+$("check").onclick = ()=>{
+  if (!playing) return;
+  const v = Number($("answer").value.trim());
+  $("answer").value="";
+  if (v===problem.answer){ explode(W/2,120,streak>=4); answerRight(); }
+  else answerWrong(v);
+  $("answer").focus();
+};
+$("answer").addEventListener("keydown",e=>{ if(e.key==="Enter") $("check").click(); });
+
+window.addEventListener("keydown",e=>{
+  keys[e.key]=true;
+  if (e.key.startsWith("Arrow")) e.preventDefault();
+  if (e.key===" " && playing && $("mode").value==="blaster"){ e.preventDefault(); shoot(); }
+});
+window.addEventListener("keyup",e=>{ keys[e.key]=false; });
+function canvasX(evt){
+  const r=canvas.getBoundingClientRect();
+  const t=evt.touches?evt.touches[0]:evt;
+  return { x:(t.clientX-r.left)*(W/r.width), y:(t.clientY-r.top)*(H/r.height) };
+}
+canvas.addEventListener("pointerdown",e=>{
+  const p=canvasX(e); touchX=p.x;
+  // tap an asteroid to blast it directly (great for younger pilots)
+  if (playing && $("mode").value==="blaster"){
+    for (const a of [...asteroids]){
+      if (Math.hypot(p.x-a.x,p.y-a.y) < a.r+14){
+        explode(a.x,a.y,a.correct && streak>=4);
+        if (a.correct) answerRight();
+        else { asteroids.splice(asteroids.indexOf(a),1); answerWrong(a.value); }
+        break;
+      }
+    }
+  }
+});
+canvas.addEventListener("pointermove",e=>{ if (touchX!==null) touchX=canvasX(e).x; });
+window.addEventListener("pointerup",()=>{ touchX=null; });
+
+fillStages();
+ship={x:W/2,y:H-64}; asteroids=[]; bullets=[]; particles=[]; score=0; streak=0; lives=3; hud(); draw();
+</script>
+</body>
+</html>
