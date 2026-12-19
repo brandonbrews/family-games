@@ -35,7 +35,7 @@
 <body>
 <a class="back" href="index.html">← Back to the Arcade</a>
 <h1>🐷 Space Swine Sums 🚀</h1>
-<p class="sub">Find the space monsters, answer their questions, rescue the crew, and launch the rocket!</p>
+<p class="sub">Beat 2 monsters to unlock the boss door, beat the boss, rescue the crew, and launch the rocket!</p>
 
 <div class="controls">
   Pilot: <select id="player"><option>Asa</option><option>Bowden</option></select>
@@ -78,7 +78,7 @@
 <div id="msg" aria-live="polite"></div>
 <button id="start">▶ Start mission</button>
 <p class="hint">
-  Explore: WASD/arrows or drag to fly to a space monster.
+  Explore: WASD/arrows or drag to fly to a space monster. Beat both to unlock the boss door!
   Battle: A/D or ←/→ to steer, SPACE to shoot an answer orb, or tap an orb.
   Rescue: fly to the crew member, then to the rocket.
   Wrong answers teach — they never cost a life.
@@ -110,12 +110,32 @@ window.addEventListener("error",e=>{
    KID SETTINGS — change these and see what happens!
    ============================================================ */
 const SETTINGS = {
-  monstersToBeat: 3,    // monsters to beat before rescuing the crew member
-  questionsPerMonster: 4, // correct answers needed to beat each monster
+  monstersToBeat: 3,    // 2 regular monsters + 1 boss behind the door
+  bossHealth: 8,        // correct answers needed to beat the boss
+  // Difficulty ramp by world (world 1 is super easy, later worlds harder):
+  regularHealthAsa:    [4,4,5,5,6,6,7], // hearts per regular monster
+  regularHealthBowden: [3,3,4,4],       // Bowden's gentler ramp
+  answerOrbsAsa:       [4,4,5,5,5,6,6], // answer orbs in Blaster mode
+  answerOrbsBowden:    [3,3,4,4],
   shipSpeed: 19,        // steering speed during battle
   rescueSpeed: 16,      // flying speed during the rescue
   boltSpeed: 58         // laser bolt speed
 };
+function difficulty(){
+  const i=stageIndex(), bowden=$("player").value==="Bowden";
+  const health=bowden?SETTINGS.regularHealthBowden:SETTINGS.regularHealthAsa;
+  const orbs=bowden?SETTINGS.answerOrbsBowden:SETTINGS.answerOrbsAsa;
+  return {
+    regularHealth:health[Math.min(i,health.length-1)],
+    bossHealth:SETTINGS.bossHealth,
+    orbCount:orbs[Math.min(i,orbs.length-1)],
+    // Wrong answers get closer to the right one in later worlds
+    wrongOffsets:i===0?[10,-10,5,-5,2,-2,20,-20]
+      :i===1?[5,-5,10,-10,2,-2,3,-3]
+      :i<=3?[2,-2,5,-5,1,-1,10,-10]
+      :[1,-1,2,-2,3,-3,4,-4]
+  };
+}
 
 /* Missions in fluency order. Bowden flies the addition/subtraction track
    in the same ship — same game, his level. Every stage is a new world. */
@@ -221,6 +241,7 @@ let worldGroup = null;
 let pig = null, pigFlame = null;
 let rocket = null, rocketFlame = null, rocketLabel = null;
 let crewMember = null, crewBeacon = null, targetArrow = null;
+let bossDoor=null, doorPanel=null, doorLabel=null, doorOpen=false;
 let colliders = [];
 let orbs = [], monsters = [], bolts = [], particles = [], beams = [];
 let phase = "idle";   // idle | approach | engage | battle | monsterDefeated | rescueCrew | rescueRocket | launch | clear
@@ -342,6 +363,7 @@ function buildWorld(){
   scene.add(worldGroup);
   colliders=[]; orbs=[]; monsters=[]; bolts=[]; particles=[]; beams=[]; currentMonster=null;
   crewMember=null; crewBeacon=null; targetArrow=null;
+  bossDoor=null; doorPanel=null; doorLabel=null; doorOpen=false;
   const def=worldDef();
   scene.background=new THREE.Color(def.sky);
   scene.fog=new THREE.Fog(def.fog,62,155);
@@ -525,7 +547,7 @@ function monsterEye(parent,x,y,z,r=0.42){
   mesh(parent,new THREE.SphereGeometry(r*.48,14,10),0x16161d,x,y,z+r*.78,{noShadow:true});
 }
 function buildMonsters(){
-  const positions=[[-19,2],[0,-24],[19,3]];
+  const positions=[[-19,2],[19,3],[0,-24]]; // 2 regulars, boss center-back behind door
   const palette=MONSTER_PALETTES[Math.min(stageIndex(),MONSTER_PALETTES.length-1)];
   positions.forEach(([x,z],i)=>{
     const group=new THREE.Group();
@@ -582,34 +604,83 @@ function buildMonsters(){
       mesh(group,new THREE.BoxGeometry(1.05,1.25,1.05),0x495057,-1.15,.62,0);
       mesh(group,new THREE.BoxGeometry(1.05,1.25,1.05),0x495057,1.15,.62,0);
     }
-    const name=MONSTER_NAMES[(stageIndex()*3+i)%MONSTER_NAMES.length];
-    const nameLabel=labelSprite("👾 "+name,8.6);
-    nameLabel.position.set(0,10.15,0);
+    const boss=i===2;
+    const baseName=MONSTER_NAMES[(stageIndex()*3+i)%MONSTER_NAMES.length];
+    const name=boss?"👑 Boss "+baseName:baseName;
+    if(boss){
+      group.scale.setScalar(1.45);
+      const crown=mesh(group,new THREE.CylinderGeometry(1.15,1.35,.85,8),0xffd93d,0,10.6,0,
+        {emissive:0xffb703,emissiveIntensity:.7});
+      for(let t=0;t<5;t++){
+        const a=(t/5)*Math.PI*2;
+        mesh(group,new THREE.ConeGeometry(.28,.8,6),0xffd93d,
+          Math.cos(a)*1.05,11.35,Math.sin(a)*1.05,{emissive:0xffb703,emissiveIntensity:.7});
+      }
+    }
+    const nameLabel=labelSprite("👾 "+name,boss?10.5:8.6);
+    nameLabel.position.set(0,boss?13.2:10.15,0);
     group.add(nameLabel);
-    const monster={group,name,baseX:x,baseZ:z,health:SETTINGS.questionsPerMonster,
+    const maxHealth=boss?difficulty().bossHealth:difficulty().regularHealth;
+    const monster={group,name,baseX:x,baseZ:z,health:maxHealth,maxHealth,boss,
       defeated:false,phase:Math.random()*Math.PI*2,armL,armR,healthLabel:null};
     monsters.push(monster);
     updateMonsterHearts(monster);
-    colliders.push({x,z,r:3});
+    colliders.push({x,z,r:boss?4.2:3});
   });
+  buildBossDoor();
+}
+function buildBossDoor(){
+  bossDoor=new THREE.Group();
+  bossDoor.position.set(0,0,-16.5);
+  worldGroup.add(bossDoor);
+  [-5.2,5.2].forEach(x=>{
+    mesh(bossDoor,new THREE.BoxGeometry(1.7,11,1.7),0x6c757d,x,5.5,0);
+    mesh(bossDoor,new THREE.SphereGeometry(1.15,18,12),0xffd93d,x,11.6,0,
+      {emissive:0xffb703,emissiveIntensity:.65});
+  });
+  mesh(bossDoor,new THREE.BoxGeometry(12.2,1.7,1.9),0x495057,0,11.2,0);
+  doorPanel=new THREE.Group();
+  bossDoor.add(doorPanel);
+  mesh(doorPanel,new THREE.BoxGeometry(9,10.4,.7),0x7f4f24,0,5.2,0);
+  for(let i=-3;i<=3;i++)
+    mesh(doorPanel,new THREE.CylinderGeometry(.22,.22,10.4,8),0x343a40,i*1.25,5.2,.55);
+  mesh(doorPanel,new THREE.TorusGeometry(1.05,.24,10,24),0xffd93d,0,5.4,.85,
+    {emissive:0xffb703,emissiveIntensity:.8});
+  doorLabel=labelSprite("🔒 BOSS DOOR",9.5);
+  doorLabel.position.set(0,14.2,0);
+  bossDoor.add(doorLabel);
+  colliders.push({x:0,z:-16.5,r:4.6,door:true});
+}
+function unlockBossDoor(){
+  if(doorOpen)return;
+  doorOpen=true;
+  colliders=colliders.filter(c=>!c.door);
+  if(doorLabel)bossDoor.remove(doorLabel);
+  doorLabel=labelSprite("🔓 BOSS DOOR OPEN!",10.5);
+  doorLabel.position.set(0,14.2,0);
+  bossDoor.add(doorLabel);
+  explode(new THREE.Vector3(0,6,-16.5),true,0xffd93d);
+  beep(523,150); setTimeout(()=>beep(659,150),140);
+  setTimeout(()=>beep(784,150),280); setTimeout(()=>beep(1046,320),420);
 }
 function updateMonsterHearts(monster){
   if(monster.healthLabel)monster.group.remove(monster.healthLabel);
   const hearts="❤️".repeat(Math.max(0,monster.health))+
-    "🤍".repeat(Math.max(0,SETTINGS.questionsPerMonster-monster.health));
+    "🤍".repeat(Math.max(0,(monster.maxHealth||monster.health)-monster.health));
   monster.healthLabel=labelSprite(hearts,7.2);
-  monster.healthLabel.position.set(0,8.55,0);
+  monster.healthLabel.position.set(0,monster.boss?11.9:8.55,0);
   monster.group.add(monster.healthLabel);
   if(currentMonster===monster)$("monsterHearts").textContent=hearts;
 }
 function engageMonster(monster){
+  if(monster.boss&&!doorOpen)return;
   currentMonster=monster;
   phase="engage";
   engageStart=performance.now();
   engageFrom.copy(shipPos);
   battleSpot.set(Math.max(-18,Math.min(18,monster.baseX)),3.1,monster.baseZ+15);
   $("problem").textContent="👾 "+monster.name+" battle!";
-  $("msg").textContent="Answer "+SETTINGS.questionsPerMonster+
+  $("msg").textContent="Answer "+monster.maxHealth+
     " questions to beat "+monster.name+"!";
   setObjective("👾 Battle "+monster.name+"! Correct answers take away its hearts.");
   updateMonsterHearts(monster);
@@ -688,9 +759,10 @@ function newProblem(){
   $("problem").textContent=text;
   spawnAnswerOrbs();
 }
-function wrongAnswers(answer){
-  const set=new Set(),offsets=[1,-1,2,-2,10,-10,5,-5,3,-3];
-  while(set.size<3){
+function wrongAnswers(answer,count=3){
+  const set=new Set(),offsets=difficulty().wrongOffsets;
+  let guard=0;
+  while(set.size<count&&guard++<300){
     const v=answer+offsets[rand(offsets.length)];
     if(v>0&&v!==answer)set.add(v);
   }
@@ -705,10 +777,10 @@ function clearOrbs(){
 function spawnAnswerOrbs(){
   clearOrbs();
   if($("mode").value!=="blaster"||!currentMonster)return;
-  const values=[problem.answer,...wrongAnswers(problem.answer)];
+  const values=[problem.answer,...wrongAnswers(problem.answer,difficulty().orbCount-1)];
   for(let i=values.length-1;i>0;i--){ const j=rand(i+1); [values[i],values[j]]=[values[j],values[i]]; }
-  const offsets=[-11,-3.7,3.7,11];
-  const colors=[0xff70a6,0x70d6ff,0xffd93d,0xcaffbf];
+  const offsets=values.map((_,i)=>values.length===1?0:-13+(26*i)/(values.length-1));
+  const colors=[0xff70a6,0x70d6ff,0xffd93d,0xcaffbf,0xff9770,0xcdb4db];
   values.forEach((value,i)=>{
     const group=new THREE.Group();
     const x=battleSpot.x+offsets[i];
@@ -818,18 +890,24 @@ function defeatMonster(){
     monsters=monsters.filter(m=>m!==monster);
     currentMonster=null;
     $("monsterHearts").textContent="—";
-    if(monstersBeaten>=SETTINGS.monstersToBeat){
+    if(monster.boss){
       startRescue();
+    } else if(monsters.filter(m=>!m.boss&&!m.defeated).length===0){
+      unlockBossDoor();
+      phase="approach";
+      shipHeading=Math.PI;
+      const boss=monsters.find(m=>m.boss);
+      $("problem").textContent="🔓 Boss door unlocked!";
+      $("msg").textContent="Both monsters beaten! Fly through the door and beat "+
+        (boss?boss.name:"the boss")+" ("+SETTINGS.bossHealth+" hearts) to rescue "+
+        CREW[stageIndex()].name+".";
+      setObjective("👑 Fly to the boss door and beat the boss!");
     } else {
       phase="approach";
       shipHeading=Math.PI;
       $("problem").textContent="👾 Find another monster!";
-      $("msg").textContent=(SETTINGS.monstersToBeat-monstersBeaten)+
-        " more monster"+(SETTINGS.monstersToBeat-monstersBeaten===1?"":"s")+
-        " to beat before the rescue.";
-      setObjective("👾 Fly to a space monster! Beat "+
-        (SETTINGS.monstersToBeat-monstersBeaten)+" more to rescue "+
-        CREW[stageIndex()].name+".");
+      $("msg").textContent="One more monster to beat, then the boss door unlocks!";
+      setObjective("👾 Beat both monsters to unlock the boss door!");
     }
   },1150);
 }
@@ -933,9 +1011,10 @@ function preview(){
   $("msg").textContent="";
   $("clearOverlay").style.display="none";
   $("typebox").style.display="none";
-  setObjective("🌍 "+worldDef().name+": beat "+SETTINGS.monstersToBeat+
-    " space monsters ("+SETTINGS.questionsPerMonster+
-    " questions each), then rescue "+CREW[stageIndex()].emoji+" "+CREW[stageIndex()].name+".");
+  setObjective("🌍 "+worldDef().name+": beat 2 monsters ("+
+    difficulty().regularHealth+" hearts each) to unlock the boss door, beat the boss ("+
+    SETTINGS.bossHealth+" hearts), then rescue "+CREW[stageIndex()].emoji+" "+
+    CREW[stageIndex()].name+".");
   hud();
 }
 function start(){
@@ -948,8 +1027,7 @@ function start(){
   $("problem").textContent="👾 Find a space monster!";
   $("msg").textContent="Go, "+$("player").value+"! Fly to a monster to start a battle.";
   $("start").textContent="↻ Restart mission";
-  setObjective("👾 Fly to a space monster! Beat "+SETTINGS.monstersToBeat+
-    " monsters to rescue "+CREW[stageIndex()].name+".");
+  setObjective("👾 Fly to a space monster! Beat both to unlock the boss door.");
   hud();
 }
 
@@ -1034,7 +1112,7 @@ function resize(){
 addEventListener("resize",resize);
 
 function nearestMonster(){
-  const alive=monsters.filter(m=>!m.defeated);
+  const alive=monsters.filter(m=>!m.defeated&&(!m.boss||doorOpen));
   if(!alive.length)return null;
   return alive.sort((a,b)=>
     Math.hypot(shipPos.x-a.baseX,shipPos.z-a.baseZ)-
@@ -1078,6 +1156,9 @@ function animate(now){
     }
   });
 
+  if(doorOpen&&doorPanel&&doorPanel.position.y>-11)
+    doorPanel.position.y=Math.max(-11,doorPanel.position.y-dt*7);
+
   // Monsters idle in place: bobbing and waving, waiting to be approached
   monsters.forEach(m=>{
     if(m.defeated&&phase!=="monsterDefeated")return;
@@ -1087,10 +1168,11 @@ function animate(now){
     if(m.armR)m.armR.rotation.z=-.75-Math.sin(elapsed*3+m.phase)*.28;
     if(m===currentMonster&&performance.now()<monsterHitUntil){
       m.group.position.x=m.baseX+Math.sin(now/18)*.32;
-      m.group.scale.setScalar(1.07);
+      m.group.scale.setScalar(m.boss?1.55:1.07);
     } else {
       m.group.position.x=m.baseX;
-      if(!(phase==="monsterDefeated"&&m===currentMonster))m.group.scale.setScalar(1);
+      if(!(phase==="monsterDefeated"&&m===currentMonster))
+        m.group.scale.setScalar(m.boss?1.45:1);
     }
   });
   if(phase==="monsterDefeated"&&currentMonster){
@@ -1189,7 +1271,7 @@ function animate(now){
     if(pig)pig.rotation.z=0;
 
     if(phase==="approach"){
-      const nearest=monsters.filter(m=>!m.defeated)
+      const nearest=monsters.filter(m=>!m.defeated&&(!m.boss||doorOpen))
         .map(m=>({m,d:Math.hypot(shipPos.x-m.baseX,shipPos.z-m.baseZ)}))
         .sort((a,b)=>a.d-b.d)[0];
       if(nearest){
