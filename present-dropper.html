@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎅 Present Dropper</title>
+<style>
+  body { margin:0; background:#10142b; color:#fff; font-family:"Comic Sans MS","Chalkboard SE",system-ui,sans-serif; text-align:center; }
+  h1 { margin:10px 0 2px; font-size:34px; }
+  .sub { opacity:.88; margin:0 10px 10px; }
+  a.back { display:inline-block; margin:10px 0 0; color:#ffd93d; font-weight:bold; text-decoration:none; }
+  #hud { font-size:19px; margin:6px 0; }
+  #hud span { margin:0 12px; white-space:nowrap; }
+  .controls { margin:10px 0; font-size:16px; }
+  select { font-size:18px; padding:8px; border-radius:10px; border:2px solid #ffd93d; font-family:inherit; }
+  button { font-size:19px; padding:12px; border:3px solid #ffd93d; border-radius:12px; background:#fff; color:#222; cursor:pointer; font-family:inherit; }
+  button:hover:not(:disabled) { background:#fff3cd; }
+  button:disabled { cursor:default; opacity:.85; }
+  .small { font-size:15px; padding:7px 14px; }
+  #sceneWrap { max-width:920px; margin:8px auto; padding:0 10px; }
+  canvas { width:100%; height:auto; display:block; border:4px solid #ffd93d; border-radius:16px; background:#16204d; }
+  #panel { max-width:760px; margin:12px auto 34px; background:#1b2150; border:3px solid #ffd93d; border-radius:16px; padding:16px; }
+  #delivery { display:inline-block; padding:4px 16px; border-radius:999px; background:#2c3575; border:2px solid #ffd93d; font-size:18px; font-weight:bold; }
+  #delivery.mansion { background:#6b4e00; }
+  #equation { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin:16px 0 8px; font-size:42px; font-weight:bold; }
+  .present { position:relative; display:inline-flex; align-items:center; justify-content:center; width:104px; height:92px; background:#fff; border:4px solid #d90429; border-radius:16px; font-size:52px; }
+  .present b { position:absolute; right:-12px; top:-16px; min-width:42px; padding:3px 7px; background:#ffd93d; color:#222; border:3px solid #b5651d; border-radius:999px; font-size:28px; }
+  .present.golden { border-color:#ffb703; box-shadow:0 0 22px #ffd93d; }
+  #choices { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; max-width:640px; margin:14px auto 6px; }
+  .houseBtn { font-size:30px; font-weight:bold; padding:14px 8px; }
+  .houseBtn small { display:block; font-size:14px; font-weight:normal; opacity:.75; }
+  .houseBtn.mansion { background:#fff3cd; border-color:#ffb703; }
+  .houseBtn.right { background:#b7e4a8; border-color:#3e7d2c; }
+  .houseBtn.wrong { background:#f3b8b8; border-color:#a33; animation:shake .35s; }
+  @keyframes shake { 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  #msg { min-height:32px; font-size:20px; margin:12px 0 4px; line-height:1.35; }
+  #trail { font-size:20px; letter-spacing:3px; min-height:26px; }
+  .hint { opacity:.78; font-size:14px; }
+  @media (max-width:560px) {
+    #equation { font-size:34px; gap:7px; }
+    .present { width:86px; height:78px; font-size:44px; }
+    #choices { grid-template-columns:1fr; }
+    #hud span { margin:0 6px; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="index.html">← Back to the Arcade</a>
+<h1>🎅 Present Dropper 🎁</h1>
+<p class="sub">Help Santa fly over the neighborhood! Two presents, one math problem. Pick the chimney with the right answer.</p>
+<div id="hud">
+  <span>⭐ Score: <b id="score">0</b></span>
+  <span>🔥 Streak: <b id="streak">0</b></span>
+  <span>🏠 Houses: <b id="houses">0</b>/10</span>
+  <span>🎁 Presents: <b id="presents">0</b>/20</span>
+</div>
+
+<div class="controls">
+  Math:
+  <select id="mode">
+    <option value="add">Addition</option>
+    <option value="subtract">Subtraction</option>
+    <option value="mixed">Mixed</option>
+  </select>
+  Level:
+  <select id="level">
+    <option value="0">Cozy</option>
+    <option value="1" selected>Jolly</option>
+    <option value="2">Santa Pro</option>
+  </select>
+  <button id="sound" class="small">🔊 Sound on</button>
+  <button id="newround" class="small">🔄 New night</button>
+</div>
+
+<div id="sceneWrap"><canvas id="scene" width="900" height="360"></canvas></div>
+
+<div id="panel">
+  <div id="trail"></div>
+  <div><span id="delivery">Ready, Santa?</span></div>
+  <div id="equation">Press Start to fly! 🛷</div>
+  <div id="choices"></div>
+  <div id="msg" aria-live="polite"></div>
+  <button id="start">▶ Start delivering</button>
+  <p class="hint">Tip: you can also press 1, 2, or 3 on the keyboard to pick a chimney. Mansion deliveries are worth double points!</p>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   BOWDEN'S SETTINGS — change these and see what happens!
+   ============================================================ */
+const SETTINGS = {
+  santaEmoji: "🎅",
+  sleighEmoji: "🛷",
+  reindeerEmoji: "🦌",
+  presentEmoji: "🎁",
+  snowflakes: 90,          // more snow = bigger number
+  flightSpeed: 1.1,        // how fast the neighborhood scrolls by
+  housesPerRound: 10,      // deliveries in one Christmas Eve
+  mansionHouses: [4, 8]    // which deliveries are mansion bonuses
+};
+
+const $ = id => document.getElementById(id);
+const canvas = $("scene"), ctx = canvas.getContext("2d");
+let score = 0, streak = 0, bestStreak = 0, delivered = 0, correctFirstTry = 0;
+let current = null, locked = false, tries = 0, started = false, soundOn = true;
+let dropping = null, bursts = [], floaters = [];
+
+/* ---------- The neighborhood ---------- */
+const HOUSE_COLORS = ["#8d5a97","#457b9d","#bc6c25","#606c38","#9d4edd","#4361ee","#b56576"];
+let houses = [];
+function makeHouse(x){
+  const mansion = Math.random() < 0.22;
+  return {
+    x, mansion, lit:false,
+    w: mansion ? 150 : 105 + Math.random()*25,
+    h: mansion ? 132 : 92 + Math.random()*34,
+    color: HOUSE_COLORS[Math.floor(Math.random()*HOUSE_COLORS.length)],
+    seed: Math.random()*1000
+  };
+}
+for(let x = -40; x < 980; x += 150) houses.push(makeHouse(x));
+
+const stars = Array.from({length:90}, () => ({
+  x: Math.random()*900, y: Math.random()*190, r: Math.random()*1.8 + .4,
+  tw: Math.random()*Math.PI*2
+}));
+const snow = Array.from({length:SETTINGS.snowflakes}, () => ({
+  x: Math.random()*900, y: Math.random()*360, r: Math.random()*2.6 + 1,
+  fall: .6 + Math.random()*1.4, drift: Math.random()*Math.PI*2
+}));
+
+function drawHouse(h, groundY){
+  const y = groundY - h.h;
+  ctx.fillStyle = h.color;
+  ctx.fillRect(h.x, y, h.w, h.h);
+  // Roof with snow on top
+  ctx.fillStyle = "#5a189a";
+  ctx.beginPath();
+  ctx.moveTo(h.x - 10, y); ctx.lineTo(h.x + h.w/2, y - 44); ctx.lineTo(h.x + h.w + 10, y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(h.x - 6, y - 3); ctx.lineTo(h.x + h.w/2, y - 44); ctx.lineTo(h.x + h.w + 6, y - 3);
+  ctx.stroke();
+  // Chimney
+  const chimneyX = h.x + h.w * 0.72;
+  ctx.fillStyle = "#8a3324";
+  ctx.fillRect(chimneyX, y - 52, 22, 42);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(chimneyX - 3, y - 57, 28, 8);
+  h.chimneyX = chimneyX + 11;
+  h.chimneyY = y - 57;
+  // Door and wreath
+  ctx.fillStyle = "#3b2f1e";
+  ctx.fillRect(h.x + h.w/2 - 14, groundY - 48, 28, 48);
+  ctx.font = "20px serif"; ctx.textAlign = "center";
+  ctx.fillText("🎄", h.x + h.w/2, groundY - 24);
+  // Windows: warm and bright once presents are delivered
+  const cols = h.mansion ? 3 : 2, rows = h.mansion ? 2 : 1;
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+    const wx = h.x + 16 + c * ((h.w - 44) / Math.max(1, cols - 1 || 1));
+    const wy = y + 22 + r * 42;
+    if(Math.abs(wx + 11 - (h.x + h.w/2)) < 24 && r === rows - 1) continue;
+    ctx.fillStyle = h.lit ? "#ffd93d" : "#cfe8ff";
+    ctx.fillRect(wx, wy, 22, 26);
+    ctx.strokeStyle = "#3b2f1e"; ctx.lineWidth = 2;
+    ctx.strokeRect(wx, wy, 22, 26);
+    ctx.beginPath();
+    ctx.moveTo(wx + 11, wy); ctx.lineTo(wx + 11, wy + 26);
+    ctx.stroke();
+  }
+  if(h.mansion){
+    ctx.font = "24px serif";
+    ctx.fillText("✨", h.x + h.w/2, y - 52);
+  }
+}
+
+let frame = 0;
+function draw(){
+  frame++;
+  const groundY = 326;
+  const sky = ctx.createLinearGradient(0,0,0,360);
+  sky.addColorStop(0, "#10142b"); sky.addColorStop(1, "#2c3575");
+  ctx.fillStyle = sky; ctx.fillRect(0,0,900,360);
+  // Stars and moon
+  stars.forEach(s => {
+    ctx.globalAlpha = .55 + .45 * Math.sin(frame/24 + s.tw);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  ctx.font = "54px serif"; ctx.textAlign = "center";
+  ctx.fillText("🌕", 822, 72);
+  // Distant snowy hills
+  ctx.fillStyle = "#26336e";
+  ctx.beginPath(); ctx.ellipse(170, 350, 360, 92, 0, Math.PI, 0); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(720, 356, 420, 104, 0, Math.PI, 0); ctx.fill();
+  // Scrolling houses
+  if(!dropping){
+    houses.forEach(h => h.x -= SETTINGS.flightSpeed);
+    houses = houses.filter(h => h.x + h.w > -30);
+    while(houses.length < 8){
+      const last = houses[houses.length-1];
+      houses.push(makeHouse((last ? last.x + last.w : 900) + 42));
+    }
+  }
+  houses.forEach(h => drawHouse(h, groundY));
+  // Snowy ground
+  ctx.fillStyle = "#f4f8ff"; ctx.fillRect(0, groundY, 900, 34);
+  ctx.font = "28px serif";
+  ctx.fillText("⛄", 66, groundY + 24);
+  ctx.fillText("🎄", 850, groundY + 24);
+  // Santa, sleigh, and reindeer, bobbing as they fly
+  const bob = Math.sin(frame/18) * 7;
+  const santaX = 168, santaY = 104 + bob;
+  ctx.strokeStyle = "rgba(255,217,61,.85)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(santaX + 42, santaY - 8); ctx.lineTo(santaX + 118, santaY - 22); ctx.stroke();
+  ctx.font = "58px serif";
+  ctx.fillText(SETTINGS.reindeerEmoji, santaX + 152, santaY - 2);
+  ctx.font = "62px serif";
+  ctx.fillText(SETTINGS.sleighEmoji, santaX, santaY + 12);
+  ctx.font = "54px serif";
+  ctx.fillText(SETTINGS.santaEmoji, santaX - 8, santaY - 22);
+  ctx.font = "34px serif";
+  ctx.fillText(SETTINGS.presentEmoji, santaX - 48, santaY - 4);
+  // Dropping presents
+  if(dropping){
+    let allLanded = true;
+    dropping.presents.forEach(p => {
+      if(frame < p.startFrame){ allLanded = false; return; }
+      if(!p.landed){
+        // Glide to the chimney over a fixed time, falling faster near the end,
+        // so each present lands exactly on its target.
+        const t = Math.min(1, (frame - p.startFrame) / p.duration);
+        p.x = p.startX + (p.targetX - p.startX) * t;
+        p.y = p.startY + (p.targetY - p.startY) * t * t - Math.sin(t * Math.PI) * 34;
+        p.rot = t * 2.4;
+        if(t >= 1){
+          p.x = p.targetX; p.y = p.targetY; p.landed = true;
+          for(let i=0;i<16;i++) bursts.push({
+            x:p.x, y:p.y, vx:(Math.random()-.5)*5, vy:-Math.random()*4-1,
+            life:34, color:["#ffd93d","#ff70a6","#70d6ff","#caffbf"][i%4]
+          });
+        } else allLanded = false;
+      }
+      ctx.save();
+      ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.font = "42px serif"; ctx.textAlign = "center";
+      ctx.fillText(SETTINGS.presentEmoji, 0, 14);
+      ctx.restore();
+    });
+    if(allLanded && !dropping.done){
+      dropping.done = true;
+      dropping.house.lit = true;
+      floaters.push({x:dropping.house.chimneyX, y:dropping.house.chimneyY - 18,
+                     text:"+" + dropping.points, life:70});
+      playJingle(dropping.mansion);
+      setTimeout(nextDelivery, 1050);
+    }
+  }
+  // Sparkle bursts and floating points
+  bursts = bursts.filter(b => b.life > 0);
+  bursts.forEach(b => {
+    b.x += b.vx; b.y += b.vy; b.vy += .12; b.life--;
+    ctx.globalAlpha = Math.max(0, b.life/34);
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  floaters = floaters.filter(f => f.life > 0);
+  floaters.forEach(f => {
+    f.y -= .8; f.life--;
+    ctx.font = "bold 30px sans-serif"; ctx.fillStyle = "#ffd93d";
+    ctx.strokeStyle = "#7a4d00"; ctx.lineWidth = 4;
+    ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y);
+  });
+  // Falling snow
+  ctx.fillStyle = "#fff";
+  snow.forEach(s => {
+    s.y += s.fall; s.x += Math.sin(frame/30 + s.drift) * .5;
+    if(s.y > 362){ s.y = -4; s.x = Math.random()*900; }
+    ctx.globalAlpha = .85;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ---------- Sounds: tiny jingle bells, no files needed ---------- */
+let audio = null;
+function tone(freq, when, length){
+  if(!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.frequency.value = freq; osc.type = "sine";
+    gain.gain.setValueAtTime(.16, audio.currentTime + when);
+    gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + when + length);
+    osc.connect(gain); gain.connect(audio.destination);
+    osc.start(audio.currentTime + when);
+    osc.stop(audio.currentTime + when + length);
+  } catch(e) { /* sound is a bonus, never break the game for it */ }
+}
+function playJingle(mansion){
+  [659, 784, 988].forEach((n,i) => tone(n, i*.11, .28));
+  if(mansion) [1319, 1568].forEach((n,i) => tone(n, .34 + i*.12, .34));
+}
+function playThud(){ tone(196, 0, .22); tone(165, .13, .26); }
+
+/* ---------- Math problems: two presents, one equation ---------- */
+function randInt(min, max){ return min + Math.floor(Math.random() * (max - min + 1)); }
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+function makeProblem(mansion){
+  let op = $("mode").value;
+  if(op === "mixed") op = Math.random() < .5 ? "add" : "subtract";
+  const tier = Math.min(3, Number($("level").value) + (mansion ? 1 : 0));
+  let a, b, answer;
+  do {
+    if(op === "add"){
+      if(tier === 0){ a = randInt(2,9); b = randInt(1, Math.max(1, 10-a)); }
+      else if(tier === 1){ a = randInt(5,15); b = randInt(4,12); }
+      else if(tier === 2){ a = randInt(18,68); b = randInt(7,39); }
+      else { a = randInt(45,89); b = randInt(18,59); }
+      answer = a + b;
+    } else {
+      if(tier === 0){ a = randInt(4,10); b = randInt(1,a-1); }
+      else if(tier === 1){ a = randInt(10,25); b = randInt(3,12); }
+      else if(tier === 2){ a = randInt(35,99); b = randInt(12,58); }
+      else { a = randInt(62,129); b = randInt(24,79); }
+      if(b >= a) continue;
+      answer = a - b;
+    }
+  } while(a === b);   // the two presents always say different numbers
+  const wrong = new Set();
+  const offsets = shuffle([-10,-2,-1,1,2,10]);
+  for(const off of offsets){
+    const candidate = answer + off;
+    if(candidate >= 0 && candidate !== answer) wrong.add(candidate);
+    if(wrong.size === 2) break;
+  }
+  while(wrong.size < 2) wrong.add(answer + wrong.size + 3);
+  return {a, b, op, answer, mansion,
+          choices: shuffle([answer, ...wrong])};
+}
+function hintText(p){
+  if(p.op === "add"){
+    const big = Math.max(p.a,p.b), small = Math.min(p.a,p.b);
+    const steps = [];
+    for(let i=1;i<=Math.min(small,6);i++) steps.push(big+i);
+    return "Start at " + big + " and count up " + small + ": " +
+           steps.join(", ") + (small > 6 ? "..." : "") + ".";
+  }
+  return "Start at " + p.a + " and count back " + p.b +
+         ", or think: " + p.b + " plus what makes " + p.a + "?";
+}
+
+function updateHud(){
+  $("score").textContent = score;
+  $("streak").textContent = streak;
+  $("houses").textContent = delivered;
+  $("presents").textContent = delivered * 2;
+  let trail = "";
+  for(let i=0;i<SETTINGS.housesPerRound;i++)
+    trail += i < delivered ? "🎁" : (started && i === delivered ? "🛷" : "·");
+  $("trail").textContent = started ? trail : "";
+}
+function startRound(){
+  score = 0; streak = 0; bestStreak = 0; delivered = 0; correctFirstTry = 0;
+  started = true; dropping = null;
+  houses.forEach(h => h.lit = false);
+  $("start").style.display = "none";
+  showProblem();
+}
+function showProblem(){
+  tries = 0; locked = false;
+  const mansion = SETTINGS.mansionHouses.includes(delivered + 1);
+  current = makeProblem(mansion);
+  $("delivery").textContent = mansion
+    ? "🏰 Mansion bonus delivery — double points!"
+    : "🏠 House delivery " + (delivered + 1) + " of " + SETTINGS.housesPerRound;
+  $("delivery").className = mansion ? "mansion" : "";
+  $("delivery").id = "delivery";
+  const sign = current.op === "add" ? "+" : "−";
+  $("equation").innerHTML =
+    '<span class="present' + (mansion ? " golden" : "") + '">' + SETTINGS.presentEmoji +
+      "<b>" + current.a + "</b></span>" +
+    "<span>" + sign + "</span>" +
+    '<span class="present' + (mansion ? " golden" : "") + '">' + SETTINGS.presentEmoji +
+      "<b>" + current.b + "</b></span>" +
+    "<span>= ?</span>";
+  $("choices").innerHTML = "";
+  current.choices.forEach((choice, i) => {
+    const btn = document.createElement("button");
+    btn.className = "houseBtn" + (mansion ? " mansion" : "");
+    btn.innerHTML = (mansion ? "🏰 " : "🏠 ") + choice +
+      "<small>chimney " + choice + " · press " + (i+1) + "</small>";
+    btn.onclick = () => pickChimney(btn, choice);
+    $("choices").appendChild(btn);
+  });
+  $("msg").textContent = "Which chimney gets the presents?";
+  updateHud();
+}
+function pickChimney(btn, choice){
+  if(locked || !started || dropping) return;
+  tries++;
+  if(choice !== current.answer){
+    streak = 0;
+    btn.classList.add("wrong");
+    btn.disabled = true;
+    $("msg").textContent = "🎄 Not that chimney. " + hintText(current) + " Try again!";
+    playThud();
+    updateHud();
+    return;
+  }
+  locked = true;
+  btn.classList.add("right");
+  document.querySelectorAll(".houseBtn").forEach(b => b.disabled = true);
+  if(tries === 1){ streak++; correctFirstTry++; }
+  bestStreak = Math.max(bestStreak, streak);
+  const base = current.mansion ? 20 : 10;
+  const points = tries === 1 ? base : tries === 2 ? Math.ceil(base/2) : 2;
+  score += points;
+  $("msg").textContent = "🎉 Ho ho ho! " + current.a +
+    (current.op === "add" ? " + " : " − ") + current.b + " = " + current.answer +
+    ". Dropping both presents!";
+  // Pick a house ahead of Santa and drop both presents down its chimney.
+  let target = houses.filter(h => h.x > 360 && h.x < 800)
+                     .sort((x,y) => Math.abs(x.x-590) - Math.abs(y.x-590))[0] || houses[3];
+  target.mansion = current.mansion;
+  target.lit = false;
+  if(current.mansion){ target.w = Math.max(target.w, 150); target.h = Math.max(target.h, 132); }
+  drawHouse(target, 326);   // refresh chimney position for its new size
+  const startX = 150, startY = 118;
+  dropping = {
+    house: target, mansion: current.mansion, points, done:false,
+    presents: [-16, 16].map((offset, i) => ({
+      x:startX, y:startY, startX, startY, rot:0, landed:false, duration:54,
+      targetX:target.chimneyX + offset,
+      targetY:target.chimneyY - 8, startFrame:frame + i*11
+    }))
+  };
+  updateHud();
+}
+function nextDelivery(){
+  dropping = null;
+  delivered++;
+  updateHud();
+  if(delivered >= SETTINGS.housesPerRound) showResults();
+  else showProblem();
+}
+function showResults(){
+  started = false;
+  const stars = correctFirstTry >= 9 ? "⭐⭐⭐" : correctFirstTry >= 7 ? "⭐⭐" :
+                correctFirstTry >= 5 ? "⭐" : "🎄";
+  $("delivery").textContent = "🎄 Christmas Eve complete!";
+  $("delivery").className = "";
+  $("equation").textContent = stars;
+  $("choices").innerHTML = "";
+  $("msg").textContent = "Santa delivered " + (delivered*2) + " presents to " + delivered +
+    " homes. Score: " + score + ". Best streak: " + bestStreak +
+    ". First-try answers: " + correctFirstTry + " of " + delivered + ".";
+  $("start").textContent = "▶ Fly another night";
+  $("start").style.display = "inline-block";
+  updateHud();
+}
+
+$("start").onclick = startRound;
+$("newround").onclick = startRound;
+$("mode").onchange = () => { if(started) startRound(); };
+$("level").onchange = () => { if(started) startRound(); };
+$("sound").onclick = () => {
+  soundOn = !soundOn;
+  $("sound").textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+};
+document.addEventListener("keydown", e => {
+  if(!started || locked) return;
+  const n = Number(e.key);
+  if(n >= 1 && n <= 3){
+    const btn = document.querySelectorAll(".houseBtn")[n-1];
+    if(btn && !btn.disabled) btn.click();
+  }
+});
+updateHud();
+</script>
+</body>
+</html>
