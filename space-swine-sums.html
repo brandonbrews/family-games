@@ -14,8 +14,8 @@
   #worldBanner { display:inline-block; margin:4px 0 2px; padding:5px 18px; border:2px solid #ff8fab; border-radius:999px; background:#1b2150; font-size:19px; font-weight:bold; }
   #problem { font-size:42px; font-weight:bold; margin:7px 0; min-height:54px; color:#ffd93d; }
   #stageWrap { max-width:980px; margin:6px auto; padding:0 10px; }
-  #stage { position:relative; height:560px; border:4px solid #ff8fab; border-radius:16px; overflow:hidden; background:#151a3d; }
-  #stage canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #gameStage { position:relative; height:560px; border:4px solid #ff8fab; border-radius:16px; overflow:hidden; background:#151a3d; }
+  #gameStage canvas { display:block; width:100%; height:100%; touch-action:none; }
   #loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; background:#1b2150; font-size:22px; z-index:5; }
   #objective { position:absolute; left:12px; top:12px; z-index:3; max-width:78%; background:rgba(13,16,38,.86); border:2px solid #ffd93d; border-radius:14px; padding:9px 13px; text-align:left; font-size:18px; font-weight:bold; pointer-events:none; }
   #clearOverlay { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; background:rgba(13,16,38,.55); padding:18px; }
@@ -29,7 +29,7 @@
   button:hover { background:#ffe066; }
   .hint { opacity:.78; font-size:14px; margin:8px 10px 26px; line-height:1.5; }
   #stars { font-size:17px; letter-spacing:2px; }
-  @media (max-width:640px){ #stage{height:480px} #problem{font-size:34px} #hud span{margin:0 5px} }
+  @media (max-width:640px){ #gameStage{height:480px} #problem{font-size:34px} #hud span{margin:0 5px} }
 </style>
 </head>
 <body>
@@ -57,7 +57,7 @@
 <div id="problem">Press Start, pilot!</div>
 
 <div id="stageWrap">
-  <div id="stage">
+  <div id="gameStage">
     <div id="loading">Loading the 3D worlds… 🚀</div>
     <div id="objective">Choose a pilot and mission, then press Start.</div>
     <div id="clearOverlay">
@@ -192,7 +192,7 @@ function updateWorldBanner(){
 }
 
 /* ---------- Three.js scene ---------- */
-const stageEl = $("stage");
+const stageEl = $("gameStage");
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
