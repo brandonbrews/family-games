@@ -10,8 +10,8 @@
   .sub { opacity:.88; margin:0 10px 10px; }
   a.back { display:inline-block; margin:10px 0 0; color:#ffd93d; font-weight:bold; text-decoration:none; }
   #hud { font-size:19px; margin:6px 0; }
-  #hud span { margin:0 12px; white-space:nowrap; }
-  .controls { margin:10px 0; font-size:16px; }
+  #hud span { margin:0 10px; white-space:nowrap; }
+  .controls { margin:10px; font-size:16px; line-height:2.2; }
   select { font-size:18px; padding:8px; border-radius:10px; border:2px solid #ffd93d; font-family:inherit; }
   button { font-size:19px; padding:12px; border:3px solid #ffd93d; border-radius:12px; background:#fff; color:#222; cursor:pointer; font-family:inherit; }
   button:hover:not(:disabled) { background:#fff3cd; }
@@ -22,17 +22,28 @@
   #panel { max-width:760px; margin:12px auto 34px; background:#1b2150; border:3px solid #ffd93d; border-radius:16px; padding:16px; }
   #delivery { display:inline-block; padding:4px 16px; border-radius:999px; background:#2c3575; border:2px solid #ffd93d; font-size:18px; font-weight:bold; }
   #delivery.mansion { background:#6b4e00; }
+  #timerWrap { max-width:560px; margin:14px auto 0; }
+  #timerLabel { font-size:18px; font-weight:bold; margin-bottom:5px; }
+  #timerTrack { height:18px; background:#10142b; border:2px solid #fff; border-radius:999px; overflow:hidden; }
+  #timerBar { height:100%; width:100%; background:#70d6ff; border-radius:999px; transition:width .1s linear; }
+  #timerWrap.urgent #timerLabel { color:#ff8fa3; }
+  #timerWrap.urgent #timerBar { background:#ef476f; }
   #equation { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin:16px 0 8px; font-size:42px; font-weight:bold; }
   .present { position:relative; display:inline-flex; align-items:center; justify-content:center; width:104px; height:92px; background:#fff; border:4px solid #d90429; border-radius:16px; font-size:52px; }
   .present b { position:absolute; right:-12px; top:-16px; min-width:42px; padding:3px 7px; background:#ffd93d; color:#222; border:3px solid #b5651d; border-radius:999px; font-size:28px; }
   .present.golden { border-color:#ffb703; box-shadow:0 0 22px #ffd93d; }
   #choices { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; max-width:640px; margin:14px auto 6px; }
+  #choices.typing { display:block; }
   .houseBtn { font-size:30px; font-weight:bold; padding:14px 8px; }
   .houseBtn small { display:block; font-size:14px; font-weight:normal; opacity:.75; }
   .houseBtn.mansion { background:#fff3cd; border-color:#ffb703; }
   .houseBtn.right { background:#b7e4a8; border-color:#3e7d2c; }
   .houseBtn.wrong { background:#f3b8b8; border-color:#a33; animation:shake .35s; }
   @keyframes shake { 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  #answerInput { width:150px; font-size:38px; font-weight:bold; text-align:center; padding:10px; border:4px solid #ffd93d; border-radius:14px; font-family:inherit; }
+  #answerInput.wrong { background:#f3b8b8; border-color:#a33; animation:shake .35s; }
+  #answerInput.right { background:#b7e4a8; border-color:#3e7d2c; }
+  #dropBtn { font-size:24px; font-weight:bold; margin-left:10px; }
   #msg { min-height:32px; font-size:20px; margin:12px 0 4px; line-height:1.35; }
   #trail { font-size:20px; letter-spacing:3px; min-height:26px; }
   .hint { opacity:.78; font-size:14px; }
@@ -40,19 +51,21 @@
     #equation { font-size:34px; gap:7px; }
     .present { width:86px; height:78px; font-size:44px; }
     #choices { grid-template-columns:1fr; }
-    #hud span { margin:0 6px; }
+    #hud span { margin:0 5px; }
+    #dropBtn { margin:10px 0 0; }
   }
 </style>
 </head>
 <body>
 <a class="back" href="index.html">← Back to the Arcade</a>
 <h1>🎅 Present Dropper 🎁</h1>
-<p class="sub">Help Santa fly over the neighborhood! Two presents, one math problem. Pick the chimney with the right answer.</p>
+<p class="sub">Help Santa fly over the neighborhood! Two presents, one math problem. Answer before the snowman throws a snowball!</p>
 <div id="hud">
   <span>⭐ Score: <b id="score">0</b></span>
   <span>🔥 Streak: <b id="streak">0</b></span>
   <span>🏠 Houses: <b id="houses">0</b>/10</span>
   <span>🎁 Presents: <b id="presents">0</b>/20</span>
+  <span id="hearts">❤️❤️❤️</span>
 </div>
 
 <div class="controls">
@@ -68,6 +81,11 @@
     <option value="1" selected>Jolly</option>
     <option value="2">Santa Pro</option>
   </select>
+  Answers:
+  <select id="answerStyle">
+    <option value="type" selected>Type it</option>
+    <option value="pick">Pick a chimney</option>
+  </select>
   <button id="sound" class="small">🔊 Sound on</button>
   <button id="newround" class="small">🔄 New night</button>
 </div>
@@ -77,11 +95,15 @@
 <div id="panel">
   <div id="trail"></div>
   <div><span id="delivery">Ready, Santa?</span></div>
+  <div id="timerWrap" style="display:none">
+    <div id="timerLabel">⏱️ <span id="timerSeconds">25</span> seconds — answer before the snowman throws!</div>
+    <div id="timerTrack"><div id="timerBar"></div></div>
+  </div>
   <div id="equation">Press Start to fly! 🛷</div>
   <div id="choices"></div>
   <div id="msg" aria-live="polite"></div>
   <button id="start">▶ Start delivering</button>
-  <p class="hint">Tip: you can also press 1, 2, or 3 on the keyboard to pick a chimney. Mansion deliveries are worth double points!</p>
+  <p class="hint">Three snowball hits and Santa crashes into the snow! Mansion deliveries are worth double points.</p>
 </div>
 
 <script>
@@ -94,17 +116,25 @@ const SETTINGS = {
   sleighEmoji: "🛷",
   reindeerEmoji: "🦌",
   presentEmoji: "🎁",
-  snowflakes: 90,          // more snow = bigger number
-  flightSpeed: 1.1,        // how fast the neighborhood scrolls by
-  housesPerRound: 10,      // deliveries in one Christmas Eve
-  mansionHouses: [4, 8]    // which deliveries are mansion bonuses
+  snowflakes: 90,            // more snow = bigger number
+  flightSpeed: 1.1,          // how fast the neighborhood scrolls by
+  housesPerRound: 10,        // deliveries in one Christmas Eve
+  mansionHouses: [4, 8],     // which deliveries are mansion bonuses
+  typingSeconds: 25,         // countdown when typing answers
+  pickingSeconds: 15,        // countdown when picking a chimney
+  mansionBonusSeconds: 5,    // extra time for a mansion
+  snowballHitsToCrash: 3     // hits before Santa crashes
 };
 
 const $ = id => document.getElementById(id);
 const canvas = $("scene"), ctx = canvas.getContext("2d");
-let score = 0, streak = 0, bestStreak = 0, delivered = 0, correctFirstTry = 0;
+let score = 0, streak = 0, bestStreak = 0;
+let attempted = 0, successful = 0, presentsDelivered = 0, correctFirstTry = 0;
+let hits = 0, trailResults = [];
 let current = null, locked = false, tries = 0, started = false, soundOn = true;
-let dropping = null, bursts = [], floaters = [];
+let dropping = null, snowball = null, crashing = false, crashStartFrame = 0;
+let bursts = [], floaters = [], santaShakeUntil = 0;
+let timerId = null, timerDeadline = 0, timerTotal = 0, timeLeft = 0, lastTickSecond = -1;
 
 /* ---------- The neighborhood ---------- */
 const HOUSE_COLORS = ["#8d5a97","#457b9d","#bc6c25","#606c38","#9d4edd","#4361ee","#b56576"];
@@ -130,11 +160,21 @@ const snow = Array.from({length:SETTINGS.snowflakes}, () => ({
   fall: .6 + Math.random()*1.4, drift: Math.random()*Math.PI*2
 }));
 
+/* Some emoji face left. Flip them so Santa flies forwards, to the right. */
+function drawEmoji(emoji, x, y, size, flip){
+  ctx.save();
+  ctx.translate(x, y);
+  if(flip) ctx.scale(-1, 1);
+  ctx.font = size + "px serif";
+  ctx.textAlign = "center";
+  ctx.fillText(emoji, 0, 0);
+  ctx.restore();
+}
+
 function drawHouse(h, groundY){
   const y = groundY - h.h;
   ctx.fillStyle = h.color;
   ctx.fillRect(h.x, y, h.w, h.h);
-  // Roof with snow on top
   ctx.fillStyle = "#5a189a";
   ctx.beginPath();
   ctx.moveTo(h.x - 10, y); ctx.lineTo(h.x + h.w/2, y - 44); ctx.lineTo(h.x + h.w + 10, y);
@@ -143,7 +183,6 @@ function drawHouse(h, groundY){
   ctx.beginPath();
   ctx.moveTo(h.x - 6, y - 3); ctx.lineTo(h.x + h.w/2, y - 44); ctx.lineTo(h.x + h.w + 6, y - 3);
   ctx.stroke();
-  // Chimney
   const chimneyX = h.x + h.w * 0.72;
   ctx.fillStyle = "#8a3324";
   ctx.fillRect(chimneyX, y - 52, 22, 42);
@@ -151,12 +190,9 @@ function drawHouse(h, groundY){
   ctx.fillRect(chimneyX - 3, y - 57, 28, 8);
   h.chimneyX = chimneyX + 11;
   h.chimneyY = y - 57;
-  // Door and wreath
   ctx.fillStyle = "#3b2f1e";
   ctx.fillRect(h.x + h.w/2 - 14, groundY - 48, 28, 48);
-  ctx.font = "20px serif"; ctx.textAlign = "center";
-  ctx.fillText("🎄", h.x + h.w/2, groundY - 24);
-  // Windows: warm and bright once presents are delivered
+  drawEmoji("🎄", h.x + h.w/2, groundY - 24, 20, false);
   const cols = h.mansion ? 3 : 2, rows = h.mansion ? 2 : 1;
   for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
     const wx = h.x + 16 + c * ((h.w - 44) / Math.max(1, cols - 1 || 1));
@@ -170,34 +206,38 @@ function drawHouse(h, groundY){
     ctx.moveTo(wx + 11, wy); ctx.lineTo(wx + 11, wy + 26);
     ctx.stroke();
   }
-  if(h.mansion){
-    ctx.font = "24px serif";
-    ctx.fillText("✨", h.x + h.w/2, y - 52);
-  }
+  if(h.mansion) drawEmoji("✨", h.x + h.w/2, y - 52, 24, false);
 }
 
 let frame = 0;
+function santaPosition(){
+  const bob = Math.sin(frame/18) * 7;
+  let x = 168, y = 104 + bob;
+  if(frame < santaShakeUntil) x += (Math.random() - .5) * 12;
+  if(crashing){
+    const t = frame - crashStartFrame;
+    x += Math.min(150, t * 1.7);
+    y += Math.min(196, t * t * .055);
+  }
+  return {x, y};
+}
 function draw(){
   frame++;
   const groundY = 326;
   const sky = ctx.createLinearGradient(0,0,0,360);
   sky.addColorStop(0, "#10142b"); sky.addColorStop(1, "#2c3575");
   ctx.fillStyle = sky; ctx.fillRect(0,0,900,360);
-  // Stars and moon
   stars.forEach(s => {
     ctx.globalAlpha = .55 + .45 * Math.sin(frame/24 + s.tw);
     ctx.fillStyle = "#fff";
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
   });
   ctx.globalAlpha = 1;
-  ctx.font = "54px serif"; ctx.textAlign = "center";
-  ctx.fillText("🌕", 822, 72);
-  // Distant snowy hills
+  drawEmoji("🌕", 822, 72, 54, false);
   ctx.fillStyle = "#26336e";
   ctx.beginPath(); ctx.ellipse(170, 350, 360, 92, 0, Math.PI, 0); ctx.fill();
   ctx.beginPath(); ctx.ellipse(720, 356, 420, 104, 0, Math.PI, 0); ctx.fill();
-  // Scrolling houses
-  if(!dropping){
+  if(!dropping && !crashing){
     houses.forEach(h => h.x -= SETTINGS.flightSpeed);
     houses = houses.filter(h => h.x + h.w > -30);
     while(houses.length < 8){
@@ -206,32 +246,50 @@ function draw(){
     }
   }
   houses.forEach(h => drawHouse(h, groundY));
-  // Snowy ground
   ctx.fillStyle = "#f4f8ff"; ctx.fillRect(0, groundY, 900, 34);
-  ctx.font = "28px serif";
-  ctx.fillText("⛄", 66, groundY + 24);
-  ctx.fillText("🎄", 850, groundY + 24);
-  // Santa, sleigh, and reindeer, bobbing as they fly
-  const bob = Math.sin(frame/18) * 7;
-  const santaX = 168, santaY = 104 + bob;
+  // The snowman. He gets ready to throw when time is almost up!
+  const snowmanWobble = (started && !locked && timeLeft <= 5 && timeLeft > 0)
+    ? Math.sin(frame/3) * 4 : 0;
+  drawEmoji("⛄", 66 + snowmanWobble, groundY + 26, 46, false);
+  if(started && !locked && timeLeft <= 5 && timeLeft > 0)
+    drawEmoji("⚪", 96 + snowmanWobble, groundY - 18 + Math.sin(frame/6)*4, 24, false);
+  drawEmoji("🎄", 850, groundY + 24, 28, false);
+  // Santa, sleigh, and reindeer, all facing forwards (to the right)
+  const santa = santaPosition();
   ctx.strokeStyle = "rgba(255,217,61,.85)"; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(santaX + 42, santaY - 8); ctx.lineTo(santaX + 118, santaY - 22); ctx.stroke();
-  ctx.font = "58px serif";
-  ctx.fillText(SETTINGS.reindeerEmoji, santaX + 152, santaY - 2);
-  ctx.font = "62px serif";
-  ctx.fillText(SETTINGS.sleighEmoji, santaX, santaY + 12);
-  ctx.font = "54px serif";
-  ctx.fillText(SETTINGS.santaEmoji, santaX - 8, santaY - 22);
-  ctx.font = "34px serif";
-  ctx.fillText(SETTINGS.presentEmoji, santaX - 48, santaY - 4);
+  ctx.beginPath();
+  ctx.moveTo(santa.x + 42, santa.y - 8);
+  ctx.lineTo(santa.x + 118, santa.y - 22);
+  ctx.stroke();
+  drawEmoji(SETTINGS.reindeerEmoji, santa.x + 152, santa.y - 2, 58, true);
+  drawEmoji(SETTINGS.sleighEmoji, santa.x, santa.y + 12, 62, true);
+  drawEmoji(SETTINGS.santaEmoji, santa.x - 8, santa.y - 22, 54, false);
+  drawEmoji(SETTINGS.presentEmoji, santa.x - 48, santa.y - 4, 34, false);
+  if(crashing && santa.y > 285) drawEmoji("💥", santa.x + 30, santa.y - 18, 46, false);
+  // The snowman's snowball
+  if(snowball){
+    const t = Math.min(1, (frame - snowball.startFrame) / snowball.duration);
+    const x = snowball.startX + (santa.x - snowball.startX) * t;
+    const y = snowball.startY + ((santa.y - 18) - snowball.startY) * t
+              - Math.sin(t * Math.PI) * 92;
+    drawEmoji("⚪", x, y, 34, false);
+    if(t >= 1 && !snowball.done){
+      snowball.done = true;
+      santaShakeUntil = frame + 30;
+      for(let i=0;i<22;i++) bursts.push({
+        x:santa.x, y:santa.y - 18, vx:(Math.random()-.5)*6, vy:-Math.random()*4,
+        life:36, color:"#ffffff"
+      });
+      playSplat();
+      setTimeout(afterSnowballHit, 900);
+    }
+  }
   // Dropping presents
   if(dropping){
     let allLanded = true;
     dropping.presents.forEach(p => {
       if(frame < p.startFrame){ allLanded = false; return; }
       if(!p.landed){
-        // Glide to the chimney over a fixed time, falling faster near the end,
-        // so each present lands exactly on its target.
         const t = Math.min(1, (frame - p.startFrame) / p.duration);
         p.x = p.startX + (p.targetX - p.startX) * t;
         p.y = p.startY + (p.targetY - p.startY) * t * t - Math.sin(t * Math.PI) * 34;
@@ -256,14 +314,13 @@ function draw(){
       floaters.push({x:dropping.house.chimneyX, y:dropping.house.chimneyY - 18,
                      text:"+" + dropping.points, life:70});
       playJingle(dropping.mansion);
-      setTimeout(nextDelivery, 1050);
+      setTimeout(() => finishAttempt(true), 1050);
     }
   }
-  // Sparkle bursts and floating points
   bursts = bursts.filter(b => b.life > 0);
   bursts.forEach(b => {
     b.x += b.vx; b.y += b.vy; b.vy += .12; b.life--;
-    ctx.globalAlpha = Math.max(0, b.life/34);
+    ctx.globalAlpha = Math.max(0, b.life/36);
     ctx.fillStyle = b.color;
     ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2); ctx.fill();
   });
@@ -272,10 +329,9 @@ function draw(){
   floaters.forEach(f => {
     f.y -= .8; f.life--;
     ctx.font = "bold 30px sans-serif"; ctx.fillStyle = "#ffd93d";
-    ctx.strokeStyle = "#7a4d00"; ctx.lineWidth = 4;
+    ctx.strokeStyle = "#7a4d00"; ctx.lineWidth = 4; ctx.textAlign = "center";
     ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y);
   });
-  // Falling snow
   ctx.fillStyle = "#fff";
   snow.forEach(s => {
     s.y += s.fall; s.x += Math.sin(frame/30 + s.drift) * .5;
@@ -308,6 +364,8 @@ function playJingle(mansion){
   if(mansion) [1319, 1568].forEach((n,i) => tone(n, .34 + i*.12, .34));
 }
 function playThud(){ tone(196, 0, .22); tone(165, .13, .26); }
+function playSplat(){ tone(140, 0, .3); tone(98, .1, .4); }
+function playTick(){ tone(880, 0, .07); }
 
 /* ---------- Math problems: two presents, one equation ---------- */
 function randInt(min, max){ return min + Math.floor(Math.random() * (max - min + 1)); }
@@ -359,30 +417,102 @@ function hintText(p){
          ", or think: " + p.b + " plus what makes " + p.a + "?";
 }
 
+/* ---------- Countdown: answer before the snowman throws ---------- */
+function questionSeconds(mansion){
+  let seconds = $("answerStyle").value === "type"
+    ? SETTINGS.typingSeconds : SETTINGS.pickingSeconds;
+  if(Number($("level").value) === 0) seconds += 10;       // Cozy gets more time
+  if(mansion) seconds += SETTINGS.mansionBonusSeconds;
+  return seconds;
+}
+function startTimer(mansion){
+  stopTimer();
+  timerTotal = questionSeconds(mansion);
+  timeLeft = timerTotal;
+  lastTickSecond = -1;
+  timerDeadline = Date.now() + timerTotal * 1000;
+  $("timerWrap").style.display = "block";
+  updateTimerUi();
+  timerId = setInterval(() => {
+    timeLeft = Math.max(0, (timerDeadline - Date.now()) / 1000);
+    updateTimerUi();
+    const whole = Math.ceil(timeLeft);
+    if(whole <= 5 && whole > 0 && whole !== lastTickSecond){
+      lastTickSecond = whole;
+      playTick();
+    }
+    if(timeLeft <= 0) timeUp();
+  }, 100);
+}
+function updateTimerUi(){
+  $("timerSeconds").textContent = Math.ceil(timeLeft);
+  $("timerBar").style.width = (timerTotal ? (timeLeft / timerTotal) * 100 : 0) + "%";
+  $("timerWrap").className = timeLeft <= 5 ? "urgent" : "";
+  $("timerWrap").id = "timerWrap";
+}
+function stopTimer(){
+  if(timerId) clearInterval(timerId);
+  timerId = null;
+}
+function timeUp(){
+  if(locked || !started) return;
+  stopTimer();
+  locked = true;
+  streak = 0;
+  hits++;
+  disableAnswers();
+  $("msg").textContent = "⏰ Time's up! The snowman throws a snowball! The answer was " +
+    current.answer + ". Snowball hits: " + hits + " of " + SETTINGS.snowballHitsToCrash + ".";
+  snowball = {startX:96, startY:300, startFrame:frame, duration:38, done:false};
+  updateHud();
+}
+function afterSnowballHit(){
+  snowball = null;
+  if(hits >= SETTINGS.snowballHitsToCrash){
+    crashing = true;
+    crashStartFrame = frame;
+    $("msg").textContent = "💥 Three snowball hits! Santa is crashing into the snow!";
+    playSplat();
+    setTimeout(() => showResults(true), 1600);
+  } else {
+    finishAttempt(false);
+  }
+}
+
 function updateHud(){
   $("score").textContent = score;
   $("streak").textContent = streak;
-  $("houses").textContent = delivered;
-  $("presents").textContent = delivered * 2;
+  $("houses").textContent = attempted;
+  $("presents").textContent = presentsDelivered;
+  let hearts = "";
+  for(let i=0;i<SETTINGS.snowballHitsToCrash;i++)
+    hearts += i < SETTINGS.snowballHitsToCrash - hits ? "❤️" : "🤍";
+  $("hearts").textContent = hearts;
   let trail = "";
-  for(let i=0;i<SETTINGS.housesPerRound;i++)
-    trail += i < delivered ? "🎁" : (started && i === delivered ? "🛷" : "·");
-  $("trail").textContent = started ? trail : "";
+  for(let i=0;i<SETTINGS.housesPerRound;i++){
+    if(i < trailResults.length) trail += trailResults[i] ? "🎁" : "❄️";
+    else if(started && i === attempted) trail += "🛷";
+    else trail += "·";
+  }
+  $("trail").textContent = started || trailResults.length ? trail : "";
 }
 function startRound(){
-  score = 0; streak = 0; bestStreak = 0; delivered = 0; correctFirstTry = 0;
-  started = true; dropping = null;
+  stopTimer();
+  score = 0; streak = 0; bestStreak = 0;
+  attempted = 0; successful = 0; presentsDelivered = 0; correctFirstTry = 0;
+  hits = 0; trailResults = [];
+  started = true; dropping = null; snowball = null; crashing = false;
   houses.forEach(h => h.lit = false);
   $("start").style.display = "none";
   showProblem();
 }
 function showProblem(){
   tries = 0; locked = false;
-  const mansion = SETTINGS.mansionHouses.includes(delivered + 1);
+  const mansion = SETTINGS.mansionHouses.includes(attempted + 1);
   current = makeProblem(mansion);
   $("delivery").textContent = mansion
     ? "🏰 Mansion bonus delivery — double points!"
-    : "🏠 House delivery " + (delivered + 1) + " of " + SETTINGS.housesPerRound;
+    : "🏠 House delivery " + (attempted + 1) + " of " + SETTINGS.housesPerRound;
   $("delivery").className = mansion ? "mansion" : "";
   $("delivery").id = "delivery";
   const sign = current.op === "add" ? "+" : "−";
@@ -393,49 +523,88 @@ function showProblem(){
     '<span class="present' + (mansion ? " golden" : "") + '">' + SETTINGS.presentEmoji +
       "<b>" + current.b + "</b></span>" +
     "<span>= ?</span>";
-  $("choices").innerHTML = "";
-  current.choices.forEach((choice, i) => {
-    const btn = document.createElement("button");
-    btn.className = "houseBtn" + (mansion ? " mansion" : "");
-    btn.innerHTML = (mansion ? "🏰 " : "🏠 ") + choice +
-      "<small>chimney " + choice + " · press " + (i+1) + "</small>";
-    btn.onclick = () => pickChimney(btn, choice);
-    $("choices").appendChild(btn);
-  });
-  $("msg").textContent = "Which chimney gets the presents?";
+  const choices = $("choices");
+  choices.innerHTML = "";
+  if($("answerStyle").value === "type"){
+    choices.className = "typing";
+    choices.innerHTML =
+      '<input id="answerInput" type="number" inputmode="numeric" autocomplete="off" ' +
+      'aria-label="Your answer" placeholder="?">' +
+      '<button id="dropBtn">🎁 Drop the presents!</button>';
+    $("dropBtn").onclick = submitTypedAnswer;
+    $("answerInput").addEventListener("keydown", e => {
+      if(e.key === "Enter") submitTypedAnswer();
+    });
+    $("answerInput").focus();
+    $("msg").textContent = "Type the answer, then drop the presents!";
+  } else {
+    choices.className = "";
+    current.choices.forEach((choice, i) => {
+      const btn = document.createElement("button");
+      btn.className = "houseBtn" + (mansion ? " mansion" : "");
+      btn.innerHTML = (mansion ? "🏰 " : "🏠 ") + choice +
+        "<small>chimney " + choice + " · press " + (i+1) + "</small>";
+      btn.onclick = () => submitAnswer(choice, btn);
+      choices.appendChild(btn);
+    });
+    $("msg").textContent = "Which chimney gets the presents?";
+  }
   updateHud();
+  startTimer(mansion);
 }
-function pickChimney(btn, choice){
-  if(locked || !started || dropping) return;
+function disableAnswers(){
+  document.querySelectorAll("#choices button, #choices input")
+    .forEach(el => el.disabled = true);
+}
+function submitTypedAnswer(){
+  const input = $("answerInput");
+  if(!input || locked) return;
+  const value = Number(input.value);
+  if(input.value.trim() === "" || Number.isNaN(value)){
+    $("msg").textContent = "Type a number first, Santa's helper!";
+    input.focus();
+    return;
+  }
+  submitAnswer(value, input);
+}
+function submitAnswer(choice, el){
+  if(locked || !started || dropping || snowball || crashing) return;
   tries++;
   if(choice !== current.answer){
     streak = 0;
-    btn.classList.add("wrong");
-    btn.disabled = true;
-    $("msg").textContent = "🎄 Not that chimney. " + hintText(current) + " Try again!";
+    el.classList.remove("wrong");
+    void el.offsetWidth;              // restart the shake animation
+    el.classList.add("wrong");
+    if(el.classList.contains("houseBtn")) el.disabled = true;
+    if(el.id === "answerInput"){ el.select(); }
+    $("msg").textContent = "🎄 Not quite. " + hintText(current) + " Hurry, the snowman is watching!";
     playThud();
     updateHud();
     return;
   }
   locked = true;
-  btn.classList.add("right");
-  document.querySelectorAll(".houseBtn").forEach(b => b.disabled = true);
+  stopTimer();
+  el.classList.add("right");
+  disableAnswers();
   if(tries === 1){ streak++; correctFirstTry++; }
   bestStreak = Math.max(bestStreak, streak);
   const base = current.mansion ? 20 : 10;
-  const points = tries === 1 ? base : tries === 2 ? Math.ceil(base/2) : 2;
+  const speedBonus = tries === 1 && timerTotal
+    ? Math.ceil((current.mansion ? 10 : 5) * (timeLeft / timerTotal)) : 0;
+  const points = (tries === 1 ? base : tries === 2 ? Math.ceil(base/2) : 2) + speedBonus;
   score += points;
   $("msg").textContent = "🎉 Ho ho ho! " + current.a +
     (current.op === "add" ? " + " : " − ") + current.b + " = " + current.answer +
-    ". Dropping both presents!";
-  // Pick a house ahead of Santa and drop both presents down its chimney.
-  let target = houses.filter(h => h.x > 360 && h.x < 800)
+    (speedBonus ? ". Speed bonus +" + speedBonus + "!" : ".") +
+    " Dropping both presents!";
+  let target = houses.filter(h => h.x > 360 && h.x < 760)
                      .sort((x,y) => Math.abs(x.x-590) - Math.abs(y.x-590))[0] || houses[3];
   target.mansion = current.mansion;
   target.lit = false;
   if(current.mansion){ target.w = Math.max(target.w, 150); target.h = Math.max(target.h, 132); }
-  drawHouse(target, 326);   // refresh chimney position for its new size
-  const startX = 150, startY = 118;
+  drawHouse(target, 326);
+  const santa = santaPosition();
+  const startX = santa.x - 20, startY = santa.y + 14;
   dropping = {
     house: target, mansion: current.mansion, points, done:false,
     presents: [-16, 16].map((offset, i) => ({
@@ -446,24 +615,34 @@ function pickChimney(btn, choice){
   };
   updateHud();
 }
-function nextDelivery(){
+function finishAttempt(wasDelivered){
   dropping = null;
-  delivered++;
+  attempted++;
+  trailResults.push(wasDelivered);
+  if(wasDelivered){ successful++; presentsDelivered += 2; }
   updateHud();
-  if(delivered >= SETTINGS.housesPerRound) showResults();
+  if(attempted >= SETTINGS.housesPerRound) showResults(false);
   else showProblem();
 }
-function showResults(){
+function showResults(crashed){
+  stopTimer();
   started = false;
-  const stars = correctFirstTry >= 9 ? "⭐⭐⭐" : correctFirstTry >= 7 ? "⭐⭐" :
+  $("timerWrap").style.display = "none";
+  const stars = !crashed && correctFirstTry >= 9 ? "⭐⭐⭐" :
+                correctFirstTry >= 7 ? "⭐⭐" :
                 correctFirstTry >= 5 ? "⭐" : "🎄";
-  $("delivery").textContent = "🎄 Christmas Eve complete!";
+  $("delivery").textContent = crashed ? "💥 Santa crashed in the snow!" : "🎄 Christmas Eve complete!";
   $("delivery").className = "";
-  $("equation").textContent = stars;
+  $("delivery").id = "delivery";
+  $("equation").textContent = crashed ? "⛄🏆" : stars;
   $("choices").innerHTML = "";
-  $("msg").textContent = "Santa delivered " + (delivered*2) + " presents to " + delivered +
-    " homes. Score: " + score + ". Best streak: " + bestStreak +
-    ". First-try answers: " + correctFirstTry + " of " + delivered + ".";
+  $("choices").className = "";
+  $("msg").textContent = (crashed
+      ? "The snowman wins this round! "
+      : "Santa made it through the night! ") +
+    "Presents delivered: " + presentsDelivered + " to " + successful + " homes. " +
+    "Score: " + score + ". Best streak: " + bestStreak +
+    ". First-try answers: " + correctFirstTry + ". Snowball hits: " + hits + ".";
   $("start").textContent = "▶ Fly another night";
   $("start").style.display = "inline-block";
   updateHud();
@@ -473,12 +652,13 @@ $("start").onclick = startRound;
 $("newround").onclick = startRound;
 $("mode").onchange = () => { if(started) startRound(); };
 $("level").onchange = () => { if(started) startRound(); };
+$("answerStyle").onchange = () => { if(started) startRound(); };
 $("sound").onclick = () => {
   soundOn = !soundOn;
   $("sound").textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
 };
 document.addEventListener("keydown", e => {
-  if(!started || locked) return;
+  if(!started || locked || $("answerStyle").value !== "pick") return;
   const n = Number(e.key);
   if(n >= 1 && n <= 3){
     const btn = document.querySelectorAll(".houseBtn")[n-1];
