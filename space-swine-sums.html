@@ -957,7 +957,7 @@ $("stage").onchange=preview;
 $("mode").onchange=()=>{
   $("typebox").style.display=phase==="battle"&&$("mode").value==="type"?"block":"none";
   if(phase==="battle"){
-    if($("mode").value==="blaster")spawnOrbs();
+    if($("mode").value==="blaster")spawnAnswerOrbs();
     else clearOrbs();
   }
 };
@@ -1013,7 +1013,7 @@ renderer.domElement.addEventListener("pointerup",e=>{
       const d=Math.hypot(o.group.position.x-hit.x,o.group.position.z-hit.z);
       if(d<bestDist){ bestDist=d; best=o; }
     }
-    if(best)answerOrb(best);
+    if(best)blastOrb(best);
   }
   dragTarget=null;
 });
@@ -1025,6 +1025,14 @@ function resize(){
   camera.updateProjectionMatrix();
 }
 addEventListener("resize",resize);
+
+function nearestMonster(){
+  const alive=monsters.filter(m=>!m.defeated);
+  if(!alive.length)return null;
+  return alive.sort((a,b)=>
+    Math.hypot(shipPos.x-a.baseX,shipPos.z-a.baseZ)-
+    Math.hypot(shipPos.x-b.baseX,shipPos.z-b.baseZ))[0];
+}
 
 /* ---------- Main loop ---------- */
 let last=performance.now(),elapsed=0;
@@ -1047,7 +1055,7 @@ function animate(now){
     if(phase==="approach"){
       const m=nearestMonster();
       if(m)target=new THREE.Vector3(m.baseX,0,m.baseZ);
-    } else if(phase==="rescueCrew")target=crewPos;
+    } else if(phase==="rescueCrew")target=CREW_POS;
     else if(phase==="rescueRocket")target=ROCKET_POS;
     if(target){
       targetArrow.visible=true;
