@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌍 3D Worlds Tour</title>
+<style>
+  body { margin:0; background:#10142b; color:#fff; font-family:"Comic Sans MS","Chalkboard SE",system-ui,sans-serif; text-align:center; }
+  h1 { margin:10px 0 2px; font-size:34px; }
+  .sub { opacity:.9; margin:0 12px 10px; }
+  a.back { display:inline-block; margin:10px 0 0; color:#ffd93d; font-weight:bold; text-decoration:none; }
+  #worlds { display:flex; flex-wrap:wrap; gap:9px; justify-content:center; max-width:980px; margin:12px auto; padding:0 10px; }
+  button { font-size:17px; font-weight:bold; padding:11px 14px; border:3px solid #ffd93d; border-radius:999px; background:#fff; color:#222; cursor:pointer; font-family:inherit; }
+  button:hover { background:#fff3cd; }
+  button.active { background:#ffd93d; }
+  #stageWrap { max-width:980px; margin:8px auto; padding:0 10px; }
+  #stage { position:relative; height:540px; border:4px solid #ffd93d; border-radius:16px; overflow:hidden; background:#87ceeb; }
+  #stage canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; background:#1b2150; font-size:22px; z-index:3; }
+  #hud { position:absolute; left:12px; top:12px; z-index:2; background:rgba(16,20,43,.82); border:2px solid #ffd93d; border-radius:14px; padding:9px 13px; text-align:left; font-size:17px; pointer-events:none; }
+  #panel { max-width:900px; margin:12px auto 34px; background:#1b2150; border:3px solid #ffd93d; border-radius:16px; padding:15px; }
+  #worldName { font-size:27px; font-weight:bold; }
+  #worldDesc { font-size:18px; line-height:1.45; }
+  #msg { min-height:30px; font-size:20px; font-weight:bold; color:#ffd93d; }
+  .controlsHelp { opacity:.9; line-height:1.5; }
+  #pad { display:grid; grid-template-columns:58px 58px 58px; gap:6px; justify-content:center; margin:12px auto 4px; }
+  #pad button { padding:12px 0; border-radius:14px; font-size:22px; }
+  #pad .blank { visibility:hidden; }
+  @media (max-width:640px){ #stage{height:460px} #hud{font-size:15px} }
+</style>
+</head>
+<body>
+<a class="back" href="index.html">← Back to the Arcade</a>
+<h1>🌍 3D Worlds Tour</h1>
+<p class="sub">Six little Three.js game worlds to explore. Same hero controls, very different places!</p>
+
+<div id="worlds"></div>
+
+<div id="stageWrap">
+  <div id="stage">
+    <div id="loading">Loading the 3D worlds… 🚀</div>
+    <div id="hud">⭐ Collected: <b id="collected">0</b>/<span id="total">8</span><br>
+    🎮 Move: WASD or arrows<br>🖱️ Drag to look around</div>
+  </div>
+</div>
+
+<div id="panel">
+  <div id="worldName"></div>
+  <p id="worldDesc"></p>
+  <div id="msg" aria-live="polite"></div>
+  <p class="controlsHelp">
+    <b>Move</b> with WASD or arrow keys. <b>Drag</b> on the world to move the camera.
+    <b>Scroll</b> to zoom. <b>Space</b> jumps. In Block World, press <b>B</b> to place a block.
+  </p>
+  <div id="pad" aria-label="Touch movement controls">
+    <span class="blank"></span><button data-key="up">⬆️</button><span class="blank"></span>
+    <button data-key="left">⬅️</button><button data-key="jump">⭐</button><button data-key="right">➡️</button>
+    <span class="blank"></span><button data-key="down">⬇️</button><span class="blank"></span>
+  </div>
+</div>
+
+<script>
+  window.__worldsTimer = setTimeout(function(){
+    if(!window.__worldsReady){
+      document.getElementById("loading").textContent =
+        "The 3D library could not load. This tour needs an internet connection the first time it opens.";
+    }
+  }, 9000);
+</script>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from "three";
+
+/* ============================================================
+   A tour of 3D game environments, all built from simple shapes:
+   boxes, spheres, cones, cylinders. No downloaded models.
+   ============================================================ */
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, 1, .1, 400);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x445588, 1.15);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.position.set(28, 42, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -45; sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45;
+scene.add(sun);
+
+let world = null;          // everything belonging to the current environment
+let player = null;
+let collectibles = [];
+let colliders = [];        // {x,z,r} simple round obstacles
+let collected = 0;
+let bounds = 34;
+let speed = 11;
+let gravity = 26;
+let jumpPower = 10;
+let groundHeightAt = () => 0;
+let currentWorldId = "";
+let placedBlocks = 0;
+
+const playerState = {
+  pos: new THREE.Vector3(0, 0, 10),
+  vy: 0,
+  heading: Math.PI
+};
+let camYaw = 0, camPitch = .52, camDist = 25;
+const keys = {};
+const virtualKeys = {};
+
+function material(color, opts={}){
+  return new THREE.MeshStandardMaterial(Object.assign(
+    {color, roughness:.82, metalness:.04, flatShading:true}, opts));
+}
+function addMesh(geometry, color, x=0, y=0, z=0, opts={}){
+  const mesh = new THREE.Mesh(geometry, material(color, opts));
+  mesh.position.set(x,y,z);
+  mesh.castShadow = opts.noShadow ? false : true;
+  mesh.receiveShadow = true;
+  world.add(mesh);
+  return mesh;
+}
+function box(w,h,d,color,x,y,z,opts={}){
+  const mesh = addMesh(new THREE.BoxGeometry(w,h,d), color, x,y,z,opts);
+  if(opts.ry) mesh.rotation.y = opts.ry;
+  if(opts.rz) mesh.rotation.z = opts.rz;
+  if(opts.rx) mesh.rotation.x = opts.rx;
+  return mesh;
+}
+function sphere(r,color,x,y,z,opts={}){
+  return addMesh(new THREE.SphereGeometry(r, 24, 18), color, x,y,z,opts);
+}
+function cylinder(rt,rb,h,color,x,y,z,opts={}){
+  const mesh = addMesh(new THREE.CylinderGeometry(rt,rb,h,20), color, x,y,z,opts);
+  if(opts.rx) mesh.rotation.x = opts.rx;
+  if(opts.rz) mesh.rotation.z = opts.rz;
+  return mesh;
+}
+function cone(r,h,color,x,y,z,opts={}){
+  const mesh = addMesh(new THREE.ConeGeometry(r,h,20), color, x,y,z,opts);
+  if(opts.rx) mesh.rotation.x = opts.rx;
+  if(opts.rz) mesh.rotation.z = opts.rz;
+  if(opts.ry) mesh.rotation.y = opts.ry;
+  return mesh;
+}
+function ground(color, size=90){
+  const mesh = addMesh(new THREE.CircleGeometry(size/2, 48), color, 0,0,0,
+    {noShadow:true});
+  mesh.rotation.x = -Math.PI/2;
+  return mesh;
+}
+function collider(x,z,r){ colliders.push({x,z,r}); }
+function collectible(x,z,color=0xffd93d,kind="star"){
+  const group = new THREE.Group();
+  const y = groundHeightAt(x,z) + 1.35;
+  group.position.set(x,y,z);
+  let core;
+  if(kind === "coin"){
+    core = new THREE.Mesh(new THREE.CylinderGeometry(.72,.72,.18,24),
+      material(color,{emissive:color,emissiveIntensity:.35,metalness:.55,roughness:.3}));
+    core.rotation.x = Math.PI/2;
+  } else if(kind === "gem"){
+    core = new THREE.Mesh(new THREE.OctahedronGeometry(.82),
+      material(color,{emissive:color,emissiveIntensity:.45,roughness:.25}));
+  } else if(kind === "orb"){
+    core = new THREE.Mesh(new THREE.SphereGeometry(.68,24,18),
+      material(color,{emissive:color,emissiveIntensity:.8,roughness:.25}));
+  } else {
+    core = new THREE.Mesh(new THREE.OctahedronGeometry(.85),
+      material(color,{emissive:color,emissiveIntensity:.55,roughness:.3}));
+    core.scale.y = 1.45;
+  }
+  core.castShadow = true;
+  group.add(core);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05,.07,10,28),
+    material(0xffffff,{emissive:0xffffff,emissiveIntensity:.25}));
+  ring.rotation.x = Math.PI/2;
+  ring.position.y = -.75;
+  group.add(ring);
+  world.add(group);
+  collectibles.push({group, core, x, z, baseY:y, taken:false});
+}
+function tree(x,z,trunk=0x7a4a21,leaves=0x2d6a4f,scale=1){
+  cylinder(.32*scale,.45*scale,2.4*scale,trunk,x,1.2*scale,z);
+  cone(1.8*scale,4.4*scale,leaves,x,4.4*scale,z);
+  cone(1.35*scale,3.4*scale,leaves,x,6.2*scale,z);
+  collider(x,z,.75*scale);
+}
+function house(x,z,color,roof,ry=0,scale=1){
+  const group = new THREE.Group();
+  group.position.set(x,0,z); group.rotation.y = ry; group.scale.setScalar(scale);
+  world.add(group);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(7,5,6), material(color));
+  body.position.y = 2.5; body.castShadow = body.receiveShadow = true;
+  group.add(body);
+  const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(5.6,3.4,4), material(roof));
+  roofMesh.position.y = 6.7; roofMesh.rotation.y = Math.PI/4;
+  roofMesh.castShadow = true;
+  group.add(roofMesh);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.3,2.5,.18), material(0x5a3825));
+  door.position.set(0,1.25,3.08); group.add(door);
+  [-2,2].forEach(wx => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.25,1.25,.16),
+      material(0xffd93d,{emissive:0xffb703,emissiveIntensity:.65}));
+    win.position.set(wx,3,3.08); group.add(win);
+  });
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(1,2.2,1), material(0x9d4edd));
+  chimney.position.set(2.1,7,0); chimney.castShadow = true; group.add(chimney);
+  collider(x,z,4.5*scale);
+  return group;
+}
+
+/* ---------- Player characters, one per world ---------- */
+function part(parent, geometry, color, x,y,z,opts={}){
+  const mesh = new THREE.Mesh(geometry, material(color,opts));
+  mesh.position.set(x,y,z);
+  mesh.castShadow = true;
+  if(opts.rx) mesh.rotation.x = opts.rx;
+  if(opts.rz) mesh.rotation.z = opts.rz;
+  parent.add(mesh);
+  return mesh;
+}
+function makePlayer(kind){
+  const p = new THREE.Group();
+  if(kind === "snowman"){
+    part(p,new THREE.SphereGeometry(1.05,24,18),0xffffff,0,1,0);
+    part(p,new THREE.SphereGeometry(.72,24,18),0xffffff,0,2.35,0);
+    part(p,new THREE.ConeGeometry(.22,.95,14),0xff8500,0,2.35,.82,{rx:Math.PI/2});
+    part(p,new THREE.CylinderGeometry(.62,.62,.16,20),0x22223b,0,3.05,0);
+    part(p,new THREE.CylinderGeometry(.42,.42,.72,20),0x22223b,0,3.42,0);
+    part(p,new THREE.SphereGeometry(.22,14,10),0xd90429,0,1.25,.96);
+  } else if(kind === "robot"){
+    part(p,new THREE.BoxGeometry(1.5,1.7,1),0xadb5bd,0,1.55,0);
+    part(p,new THREE.BoxGeometry(1.25,1.05,1.05),0xdee2e6,0,3,0);
+    part(p,new THREE.SphereGeometry(.17,14,10),0x00b4d8,-.3,3.12,.56,
+      {emissive:0x00b4d8,emissiveIntensity:1});
+    part(p,new THREE.SphereGeometry(.17,14,10),0x00b4d8,.3,3.12,.56,
+      {emissive:0x00b4d8,emissiveIntensity:1});
+    part(p,new THREE.CylinderGeometry(.06,.06,.85,8),0x495057,0,3.95,0);
+    part(p,new THREE.SphereGeometry(.22,14,10),0xffd93d,0,4.45,0,
+      {emissive:0xffd93d,emissiveIntensity:.8});
+    part(p,new THREE.BoxGeometry(.42,1.25,.42),0x6c757d,-1.05,1.65,0);
+    part(p,new THREE.BoxGeometry(.42,1.25,.42),0x6c757d,1.05,1.65,0);
+    part(p,new THREE.BoxGeometry(.48,.85,.48),0x495057,-.42,.42,0);
+    part(p,new THREE.BoxGeometry(.48,.85,.48),0x495057,.42,.42,0);
+  } else if(kind === "ship"){
+    const body = part(p,new THREE.ConeGeometry(1.05,3.6,24),0xe9ecef,0,1.7,0,{rx:Math.PI/2});
+    body.rotation.x = Math.PI/2;
+    part(p,new THREE.SphereGeometry(.72,24,18),0x00b4d8,0,2.15,.25,
+      {emissive:0x0077b6,emissiveIntensity:.45});
+    part(p,new THREE.BoxGeometry(3.2,.22,1.25),0xef476f,0,1.15,-1.05);
+    part(p,new THREE.CylinderGeometry(.48,.72,.9,18),0xffb703,0,1.35,-1.85,{rx:Math.PI/2});
+    part(p,new THREE.ConeGeometry(.5,1.5,18),0xff8500,0,1.35,-2.95,{rx:-Math.PI/2});
+  } else if(kind === "pirate"){
+    part(p,new THREE.CylinderGeometry(.72,.92,1.7,18),0x9d0208,0,1.45,0);
+    part(p,new THREE.SphereGeometry(.72,24,18),0xf2c49b,0,2.95,0);
+    part(p,new THREE.CylinderGeometry(1.05,1.12,.24,20),0x22223b,0,3.52,0);
+    part(p,new THREE.BoxGeometry(1.25,.55,.18),0x22223b,0,3.75,0);
+    part(p,new THREE.SphereGeometry(.14,12,8),0x111111,-.27,3.05,.66);
+    part(p,new THREE.BoxGeometry(.55,.5,.12),0x111111,.3,3.05,.66);
+    part(p,new THREE.BoxGeometry(.42,1.2,.42),0x9d0208,-1,1.65,0);
+    part(p,new THREE.BoxGeometry(.42,1.2,.42),0x9d0208,1,1.65,0);
+    part(p,new THREE.BoxGeometry(.48,.8,.48),0x343a40,-.4,.4,0);
+    part(p,new THREE.BoxGeometry(.48,.8,.48),0x343a40,.4,.4,0);
+  } else if(kind === "block"){
+    part(p,new THREE.BoxGeometry(1.35,1.55,.85),0x4361ee,0,1.55,0);
+    part(p,new THREE.BoxGeometry(1.15,1.15,1.15),0xf2c49b,0,2.95,0);
+    part(p,new THREE.BoxGeometry(1.2,.38,1.2),0x6a4c2f,0,3.62,0);
+    part(p,new THREE.BoxGeometry(.2,.2,.08),0x111111,-.28,3.02,.6);
+    part(p,new THREE.BoxGeometry(.2,.2,.08),0x111111,.28,3.02,.6);
+    part(p,new THREE.BoxGeometry(.42,1.45,.42),0x4361ee,-.92,1.55,0);
+    part(p,new THREE.BoxGeometry(.42,1.45,.42),0x4361ee,.92,1.55,0);
+    part(p,new THREE.BoxGeometry(.5,.85,.5),0x3a0ca3,-.36,.42,0);
+    part(p,new THREE.BoxGeometry(.5,.85,.5),0x3a0ca3,.36,.42,0);
+  } else if(kind === "car"){
+    part(p,new THREE.BoxGeometry(2.25,.75,4.1),0xd90429,0,.82,0);
+    part(p,new THREE.BoxGeometry(1.85,.85,2),0x4361ee,0,1.55,-.25);
+    part(p,new THREE.BoxGeometry(2.35,.28,.7),0xffd93d,0,1.35,-2.05);
+    [[-1.12,1.35],[1.12,1.35],[-1.12,-1.35],[1.12,-1.35]].forEach(([x,z]) => {
+      const wheel = part(p,new THREE.CylinderGeometry(.52,.52,.42,20),0x16161d,x,.52,z);
+      wheel.rotation.z = Math.PI/2;
+    });
+    part(p,new THREE.SphereGeometry(.2,14,10),0xfff3b0,-.72,.95,2.08,
+      {emissive:0xffd93d,emissiveIntensity:.9});
+    part(p,new THREE.SphereGeometry(.2,14,10),0xfff3b0,.72,.95,2.08,
+      {emissive:0xffd93d,emissiveIntensity:.9});
+  }
+  return p;
+}
+
+/* ---------- The six environments ---------- */
+const WORLDS = [
+  {
+    id:"village", label:"❄️ Snowy Village", player:"snowman",
+    name:"❄️ Snowy Village",
+    desc:"A cozy third-person village, like Present Dropper in 3D. Houses, trees, and a snowman hero. This is the world for exploring, delivering things, and talking to characters.",
+    build(){
+      scene.background = new THREE.Color(0x87b7e8);
+      scene.fog = new THREE.Fog(0xbfd9f2, 55, 130);
+      ground(0xf4f8ff, 96);
+      house(-15,-13,0xffc8dd,0x6a4c93,.35);
+      house(13,-16,0xa2d2ff,0x9d0208,-.25);
+      house(-18,7,0xbdb2ff,0x4361ee,.9);
+      house(18,8,0xffd6a5,0x606c38,-.8);
+      house(0,-25,0xcaffbf,0x7f5539,0,1.18);
+      [[-27,-22],[27,-25],[-29,18],[29,19],[-8,-31],[9,25],[-25,-2],[26,-5]]
+        .forEach(([x,z],i)=>tree(x,z,0x7a4a21,i%2?0x2d6a4f:0x40916c,1.05));
+      sphere(1.25,0xffffff,-7,1.05,16); sphere(.82,0xffffff,-7,2.6,16);
+      cone(.22,1,0xff8500,-7,2.6,16.9,{rx:Math.PI/2});
+      [[-9,-6],[8,-8],[-12,15],[12,16],[0,-15],[-23,-17],[23,-18],[5,20]]
+        .forEach(([x,z])=>collectible(x,z,0xffd93d,"star"));
+      return {bounds:34,speed:11,spawn:[0,15]};
+    }
+  },
+  {
+    id:"maze", label:"🤖 Star Maze", player:"robot",
+    name:"🤖 Star Maze",
+    desc:"A puzzle maze viewed from behind your robot. Walls, corridors, and glowing stars. Mazes are great for keys, doors, switches, and sneaking past guards.",
+    build(){
+      scene.background = new THREE.Color(0x1b2150);
+      scene.fog = new THREE.Fog(0x1b2150, 48, 115);
+      ground(0x2c3575, 92);
+      const rows = [
+        "#############",
+        "#.....#.....#",
+        "#.###.#.###.#",
+        "#...#...#...#",
+        "###.#.#####.#",
+        "#...#.....#.#",
+        "#.#####.#.#.#",
+        "#.....#.#...#",
+        "#.###.#.#####",
+        "#...#.......#",
+        "#############"
+      ];
+      const cell = 5.2;
+      rows.forEach((row,r)=>[...row].forEach((ch,c)=>{
+        if(ch !== "#") return;
+        const x=(c-6)*cell, z=(r-5)*cell;
+        box(cell,4.2,cell,(r+c)%2?0x4361ee:0x7209b7,x,2.1,z);
+        box(cell*.92,.45,cell*.92,0xffd93d,x,4.42,z);
+        collider(x,z,cell*.62);
+      }));
+      [[-26,-21],[26,-21],[-26,21],[26,21],[0,-10.4],[-15.6,0],[15.6,10.4],[0,21]]
+        .forEach(([x,z])=>collectible(x,z,0x70d6ff,"star"));
+      return {bounds:34,speed:11,spawn:[0,16]};
+    }
+  },
+  {
+    id:"space", label:"🚀 Space", player:"ship",
+    name:"🚀 Space Station",
+    desc:"A floating space platform with planets all around. Jumping is floaty here because gravity is low. Space worlds are perfect for flying, blasting asteroids, and collecting energy.",
+    build(){
+      scene.background = new THREE.Color(0x050816);
+      scene.fog = new THREE.Fog(0x050816, 70, 180);
+      const platform = cylinder(34,36,2.2,0x343a40,0,-1.1,0);
+      platform.receiveShadow = true;
+      const ring = addMesh(new THREE.TorusGeometry(25,.28,12,72),0x00b4d8,0,.16,0,
+        {emissive:0x00b4d8,emissiveIntensity:.7,noShadow:true});
+      ring.rotation.x = Math.PI/2;
+      for(let i=0;i<10;i++){
+        const a=i/10*Math.PI*2;
+        box(1.1,3.6,1.1,0x495057,Math.cos(a)*30,1.8,Math.sin(a)*30);
+        sphere(.48,0x70d6ff,Math.cos(a)*30,3.95,Math.sin(a)*30,
+          {emissive:0x70d6ff,emissiveIntensity:1});
+      }
+      sphere(8,0xff70a6,-52,20,-62,{noShadow:true,emissive:0x571c36,emissiveIntensity:.5});
+      const saturnRing = addMesh(new THREE.TorusGeometry(12,.75,12,64),0xffd6a5,-52,20,-62,
+        {noShadow:true});
+      saturnRing.rotation.x = Math.PI/2.5;
+      sphere(5.5,0x4361ee,55,15,-48,{noShadow:true,emissive:0x14245e,emissiveIntensity:.6});
+      sphere(3.6,0xffb703,42,27,-72,{noShadow:true,emissive:0x6b4e00,emissiveIntensity:.6});
+      const starGeo = new THREE.BufferGeometry();
+      const positions = [];
+      for(let i=0;i<700;i++){
+        const a=Math.random()*Math.PI*2, e=Math.random()*Math.PI-Math.PI/2, r=145;
+        positions.push(Math.cos(a)*Math.cos(e)*r, Math.abs(Math.sin(e))*r*.75, Math.sin(a)*Math.cos(e)*r);
+      }
+      starGeo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+      world.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:1.15})));
+      [[-18,-14],[18,-14],[-22,10],[22,10],[0,-24],[-10,20],[10,20],[0,0]]
+        .forEach(([x,z],i)=>collectible(x,z,i%2?0xff70a6:0x70d6ff,"orb"));
+      return {bounds:31,speed:13,gravity:13,jumpPower:11,spawn:[0,15]};
+    }
+  },
+  {
+    id:"island", label:"🏴‍☠️ Treasure Island", player:"pirate",
+    name:"🏴‍☠️ Treasure Island",
+    desc:"Sand, sea, palm trees, and gold coins. Island worlds invite treasure maps, boats, hidden caves, and digging for buried loot.",
+    build(){
+      scene.background = new THREE.Color(0x8ecae6);
+      scene.fog = new THREE.Fog(0xbde0fe, 65, 150);
+      const sea = addMesh(new THREE.CircleGeometry(85,56),0x0077b6,0,-.45,0,{noShadow:true});
+      sea.rotation.x = -Math.PI/2;
+      cylinder(29,32,2,0xf4d58d,0,-.2,0);
+      [[-19,-12],[17,-17],[-23,9],[22,12],[-7,-23],[8,22]].forEach(([x,z],i)=>{
+        const lean = i%2 ? .16 : -.14;
+        const trunk = cylinder(.34,.52,7,0x9c6644,x,3.5,z);
+        trunk.rotation.z = lean;
+        for(let j=0;j<6;j++){
+          const a=j/6*Math.PI*2;
+          const leaf = cone(1.15,5.2,0x2d6a4f,x+Math.cos(a)*1.8,7.5,z+Math.sin(a)*1.8);
+          leaf.rotation.z = Math.cos(a)*1.15;
+          leaf.rotation.x = -Math.sin(a)*1.15;
+        }
+        sphere(.48,0x7f5539,x+.55,6.65,z+.35);
+        sphere(.48,0x7f5539,x-.45,6.65,z-.3);
+        collider(x,z,.9);
+      });
+      [[-11,4],[12,-4],[3,-14]].forEach(([x,z])=>{
+        box(3.4,1.7,2.3,0x7f5539,x,.85,z,{ry:x*.04});
+        box(3.6,.65,2.5,0x9c6644,x,2,z,{ry:x*.04});
+        box(.55,.75,.2,0xffd93d,x,1.35,z+1.25,{emissive:0xffb703,emissiveIntensity:.5});
+        collider(x,z,2.2);
+      });
+      sphere(3.2,0xadb5bd,-25,1.2,-20); sphere(2.3,0x868e96,25,1,-22);
+      collider(-25,-20,3); collider(25,-22,2.4);
+      [[-15,-5],[15,5],[-5,-18],[6,15],[-20,16],[20,-9],[0,-7],[11,19]]
+        .forEach(([x,z])=>collectible(x,z,0xffc300,"coin"));
+      return {bounds:27,speed:11,spawn:[0,15]};
+    }
+  },
+  {
+    id:"blocks", label:"🧱 Block World", player:"block",
+    name:"🧱 Block World",
+    desc:"A blocky voxel world, like a building game. The ground is made of cubes, and you can press B to place your own blocks. Building worlds let players change the game itself.",
+    build(){
+      scene.background = new THREE.Color(0x90caf9);
+      scene.fog = new THREE.Fog(0xcfe8ff, 60, 135);
+      const heights = new Map();
+      const key=(gx,gz)=>gx+","+gz;
+      for(let gx=-8;gx<=8;gx++) for(let gz=-8;gz<=8;gz++){
+        const h = Math.max(0,Math.round(1.4+Math.sin(gx*.55)*Math.cos(gz*.5)*1.5));
+        heights.set(key(gx,gz),h);
+        const x=gx*3.6,z=gz*3.6;
+        const color = h>=3?0x8d99ae:h===2?0x74c69d:h===1?0x40916c:0xf4d58d;
+        box(3.55,h+1,3.55,color,x,(h+1)/2-.55,z);
+      }
+      groundHeightAt = (x,z)=>{
+        const gx=Math.max(-8,Math.min(8,Math.round(x/3.6)));
+        const gz=Math.max(-8,Math.min(8,Math.round(z/3.6)));
+        return (heights.get(key(gx,gz))||0)+.45;
+      };
+      [[-20,-18],[19,-15],[-22,13],[22,17]].forEach(([x,z])=>{
+        const y=groundHeightAt(x,z);
+        box(1.1,3.2,1.1,0x7a4a21,x,y+1.6,z);
+        box(4.4,3.4,4.4,0x2d6a4f,x,y+4.7,z);
+        box(3.2,2.4,3.2,0x40916c,x,y+6.9,z);
+        collider(x,z,1);
+      });
+      [[-14,-7],[14,-10],[-17,7],[17,5],[0,-18],[-7,16],[8,15],[0,2]]
+        .forEach(([x,z],i)=>collectible(x,z,[0x70d6ff,0xff70a6,0xffd93d][i%3],"gem"));
+      return {bounds:29,speed:11,spawn:[0,13]};
+    }
+  },
+  {
+    id:"race", label:"🏎️ Race Track", player:"car",
+    name:"🏎️ Race Track",
+    desc:"A speedy driving world. The hero is a car, the road is a loop, and flags mark the route. Racing games are all about speed, steering, laps, and beating the clock.",
+    build(){
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0xcfe8ff, 65, 150);
+      ground(0x74c69d,105);
+      const road = addMesh(new THREE.TorusGeometry(24,5.4,10,80),0x343a40,0,.08,0,{noShadow:true});
+      road.rotation.x = Math.PI/2;
+      road.scale.z = .16;
+      for(let i=0;i<36;i++){
+        const a=i/36*Math.PI*2;
+        box(.55,.14,2.2,0xffffff,Math.cos(a)*24,.28,Math.sin(a)*24,{ry:-a,noShadow:true});
+      }
+      for(let i=0;i<14;i++){
+        const a=i/14*Math.PI*2+.2;
+        const x=Math.cos(a)*31.5,z=Math.sin(a)*31.5;
+        cone(.75,1.8,0xff8500,x,.9,z);
+        cylinder(.16,.16,.35,0xffffff,x,1.05,z);
+        collider(x,z,.7);
+      }
+      [[-13,-9,0x4361ee,.5],[14,8,0xffb703,-.7],[10,-15,0x7209b7,1.2]].forEach(([x,z,color,ry])=>{
+        const car = new THREE.Group(); car.position.set(x,0,z); car.rotation.y=ry; world.add(car);
+        const body=new THREE.Mesh(new THREE.BoxGeometry(2.2,.75,4),material(color));
+        body.position.y=.82; body.castShadow=true; car.add(body);
+        const cab=new THREE.Mesh(new THREE.BoxGeometry(1.8,.85,1.9),material(0xcaf0f8));
+        cab.position.set(0,1.55,-.2); cab.castShadow=true; car.add(cab);
+        collider(x,z,2.3);
+      });
+      [[0,-24],[17,-17],[24,0],[17,17],[0,24],[-17,17],[-24,0],[-17,-17]]
+        .forEach(([x,z])=>{
+          cylinder(.09,.09,3.6,0xffffff,x,1.8,z);
+          box(1.55,.9,.12,0xd90429,x+.8,3.15,z);
+          collectible(x,z,0xffd93d,"star");
+        });
+      tree(-34,-28); tree(35,-25); tree(-35,27); tree(34,29);
+      return {bounds:38,speed:19,spawn:[0,24]};
+    }
+  }
+];
+
+function clearWorld(){
+  if(world){
+    scene.remove(world);
+    world.traverse(obj=>{
+      if(obj.geometry) obj.geometry.dispose();
+      if(obj.material){
+        (Array.isArray(obj.material)?obj.material:[obj.material])
+          .forEach(m=>m.dispose());
+      }
+    });
+  }
+  world = new THREE.Group();
+  scene.add(world);
+  collectibles = [];
+  colliders = [];
+  collected = 0;
+  placedBlocks = 0;
+  groundHeightAt = () => 0;
+  bounds = 34; speed = 11; gravity = 26; jumpPower = 10;
+}
+function loadWorld(def){
+  clearWorld();
+  currentWorldId = def.id;
+  const settings = def.build() || {};
+  bounds = settings.bounds ?? bounds;
+  speed = settings.speed ?? speed;
+  gravity = settings.gravity ?? gravity;
+  jumpPower = settings.jumpPower ?? jumpPower;
+  player = makePlayer(def.player);
+  world.add(player);
+  const spawn = settings.spawn || [0,12];
+  playerState.pos.set(spawn[0], groundHeightAt(spawn[0],spawn[1]), spawn[1]);
+  playerState.vy = 0;
+  playerState.heading = Math.PI;
+  camYaw = 0; camPitch = .52; camDist = 25;
+  document.getElementById("worldName").textContent = def.name;
+  document.getElementById("worldDesc").textContent = def.desc;
+  document.getElementById("msg").textContent =
+    "Collect all " + collectibles.length + " treasures!";
+  document.getElementById("total").textContent = collectibles.length;
+  document.querySelectorAll("#worlds button").forEach(btn =>
+    btn.classList.toggle("active", btn.dataset.id === def.id));
+  updateHud();
+}
+function updateHud(){
+  document.getElementById("collected").textContent = collected;
+}
+const worldsEl = document.getElementById("worlds");
+WORLDS.forEach(def=>{
+  const btn=document.createElement("button");
+  btn.textContent=def.label;
+  btn.dataset.id=def.id;
+  btn.onclick=()=>loadWorld(def);
+  worldsEl.appendChild(btn);
+});
+
+function placeBlock(){
+  if(currentWorldId !== "blocks" || placedBlocks >= 80) return;
+  const x = Math.round((playerState.pos.x + Math.sin(playerState.heading)*3.6)/3.6)*3.6;
+  const z = Math.round((playerState.pos.z + Math.cos(playerState.heading)*3.6)/3.6)*3.6;
+  const y = groundHeightAt(x,z);
+  const colors=[0xff70a6,0xffd93d,0x70d6ff,0xcaffbf,0xff9770];
+  box(3.45,3.45,3.45,colors[placedBlocks%colors.length],x,y+1.72,z);
+  placedBlocks++;
+  document.getElementById("msg").textContent =
+    "Block placed! " + placedBlocks + " blocks built. Press B to add another.";
+}
+
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
+  if(k==="b") placeBlock();
+});
+window.addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=false; });
+document.querySelectorAll("#pad button").forEach(btn=>{
+  const key=btn.dataset.key;
+  const on=e=>{ e.preventDefault(); virtualKeys[key]=true; };
+  const off=e=>{ e.preventDefault(); virtualKeys[key]=false; };
+  btn.addEventListener("pointerdown",on);
+  btn.addEventListener("pointerup",off);
+  btn.addEventListener("pointerleave",off);
+  btn.addEventListener("pointercancel",off);
+});
+
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener("pointerdown",e=>{
+  dragging=true; lastX=e.clientX; lastY=e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener("pointermove",e=>{
+  if(!dragging) return;
+  camYaw -= (e.clientX-lastX)*.006;
+  camPitch = Math.max(.16,Math.min(1.15,camPitch+(e.clientY-lastY)*.005));
+  lastX=e.clientX; lastY=e.clientY;
+});
+renderer.domElement.addEventListener("pointerup",()=>{ dragging=false; });
+renderer.domElement.addEventListener("wheel",e=>{
+  e.preventDefault();
+  camDist=Math.max(13,Math.min(42,camDist+e.deltaY*.025));
+},{passive:false});
+
+function resize(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize",resize);
+
+function inputVector(){
+  let forward=0,right=0;
+  if(keys.w||keys.arrowup||virtualKeys.up) forward+=1;
+  if(keys.s||keys.arrowdown||virtualKeys.down) forward-=1;
+  if(keys.d||keys.arrowright||virtualKeys.right) right+=1;
+  if(keys.a||keys.arrowleft||virtualKeys.left) right-=1;
+  return {forward,right};
+}
+let lastTime=performance.now();
+let elapsed=0;
+function animate(now){
+  requestAnimationFrame(animate);
+  const dt=Math.min(.05,(now-lastTime)/1000);
+  lastTime=now;
+  elapsed+=dt;
+  if(!player) return;
+
+  const input=inputVector();
+  const forwardVec=new THREE.Vector3(-Math.sin(camYaw),0,-Math.cos(camYaw));
+  const rightVec=new THREE.Vector3(Math.cos(camYaw),0,-Math.sin(camYaw));
+  const move=new THREE.Vector3()
+    .addScaledVector(forwardVec,input.forward)
+    .addScaledVector(rightVec,input.right);
+  if(move.lengthSq()>0){
+    move.normalize();
+    playerState.pos.addScaledVector(move,speed*dt);
+    playerState.heading=Math.atan2(move.x,move.z);
+  }
+  const flatDist=Math.hypot(playerState.pos.x,playerState.pos.z);
+  if(flatDist>bounds){
+    playerState.pos.x*=bounds/flatDist;
+    playerState.pos.z*=bounds/flatDist;
+  }
+  colliders.forEach(c=>{
+    const dx=playerState.pos.x-c.x,dz=playerState.pos.z-c.z;
+    const d=Math.hypot(dx,dz),min=c.r+.85;
+    if(d>0&&d<min){
+      playerState.pos.x=c.x+dx/d*min;
+      playerState.pos.z=c.z+dz/d*min;
+    }
+  });
+  const floor=groundHeightAt(playerState.pos.x,playerState.pos.z);
+  const wantsJump=keys[" "]||virtualKeys.jump;
+  if(wantsJump&&playerState.pos.y<=floor+.03) playerState.vy=jumpPower;
+  playerState.vy-=gravity*dt;
+  playerState.pos.y+=playerState.vy*dt;
+  if(playerState.pos.y<floor){
+    playerState.pos.y=floor;
+    playerState.vy=0;
+  }
+  player.position.copy(playerState.pos);
+  player.rotation.y=playerState.heading;
+  if(currentWorldId==="ship") player.position.y+=Math.sin(elapsed*2.2)*.28;
+
+  collectibles.forEach(item=>{
+    if(item.taken) return;
+    item.group.position.y=item.baseY+Math.sin(elapsed*3+item.x)*.24;
+    item.core.rotation.y+=dt*2.6;
+    const d=Math.hypot(playerState.pos.x-item.x,playerState.pos.z-item.z);
+    if(d<1.85&&Math.abs(playerState.pos.y+1.4-item.group.position.y)<2.6){
+      item.taken=true;
+      item.group.visible=false;
+      collected++;
+      updateHud();
+      document.getElementById("msg").textContent =
+        collected>=collectibles.length
+          ? "🏆 You collected every treasure in this world! Try another one!"
+          : "⭐ Got one! " + (collectibles.length-collected) + " to go.";
+    }
+  });
+
+  const target=new THREE.Vector3(
+    playerState.pos.x,playerState.pos.y+2.2,playerState.pos.z);
+  camera.position.set(
+    target.x+Math.sin(camYaw)*Math.cos(camPitch)*camDist,
+    target.y+Math.sin(camPitch)*camDist,
+    target.z+Math.cos(camYaw)*Math.cos(camPitch)*camDist
+  );
+  camera.lookAt(target);
+  renderer.render(scene,camera);
+}
+
+loadWorld(WORLDS[0]);
+resize();
+document.getElementById("loading").style.display="none";
+window.__worldsReady=true;
+clearTimeout(window.__worldsTimer);
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
