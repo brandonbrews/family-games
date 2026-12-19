@@ -53,6 +53,7 @@
   <span>👾 Monster: <b id="monsterHearts">—</b></span>
   <span>🏆 Monsters beaten: <b id="progress">0</b>/<span id="progressTotal">3</span></span>
   <span>🐷 Crew rescued: <b id="crew">0</b></span>
+  <span>🔑 Key pieces: <b id="keyPieces">0</b>/2</span>
 </div>
 <div id="problem">Press Start, pilot!</div>
 
@@ -76,6 +77,7 @@
   <button id="check">Blast!</button>
 </div>
 <div id="msg" aria-live="polite"></div>
+<button id="jumpBtn" style="font-size:22px;padding:14px 30px;">⬆️ Jump (Space)</button>
 <button id="start">▶ Start mission</button>
 <p class="hint">
   Explore: WASD/arrows or drag to fly to a space monster. Beat both to unlock the boss door!
@@ -119,7 +121,11 @@ const SETTINGS = {
   answerOrbsBowden:    [3,3,4,4],
   shipSpeed: 19,        // steering speed during battle
   rescueSpeed: 16,      // flying speed during the rescue
-  boltSpeed: 58         // laser bolt speed
+  boltSpeed: 58,        // laser bolt speed
+  worldRadius: 62,      // bigger worlds to explore
+  jumpPower: 13.5,      // how high the pig jumps
+  gravity: 30,          // how fast the pig falls back down
+  keyPiecesNeeded: 2    // one key piece per regular monster
 };
 function difficulty(){
   const i=stageIndex(), bowden=$("player").value==="Bowden";
@@ -242,6 +248,7 @@ let pig = null, pigFlame = null;
 let rocket = null, rocketFlame = null, rocketLabel = null;
 let crewMember = null, crewBeacon = null, targetArrow = null;
 let bossDoor=null, doorPanel=null, doorLabel=null, doorOpen=false;
+let keyPieces=0, jumpVy=0, platforms=[], mathRocks=[];
 let colliders = [];
 let orbs = [], monsters = [], bolts = [], particles = [], beams = [];
 let phase = "idle";   // idle | approach | engage | battle | monsterDefeated | rescueCrew | rescueRocket | launch | clear
@@ -254,7 +261,7 @@ let launchStart=0, launchCountdownShown=-1;
 let keys={}, dragTarget=null, pointerDownAt=null;
 const shipPos = new THREE.Vector3(0,2.6,14);
 let shipHeading = 0;
-const CREW_POS = new THREE.Vector3(-14,0,-15);
+const CREW_POS = new THREE.Vector3(-38,0,20);
 const ROCKET_POS = new THREE.Vector3(15,0,-19);
 
 function material(color,opts={}){
@@ -364,13 +371,14 @@ function buildWorld(){
   colliders=[]; orbs=[]; monsters=[]; bolts=[]; particles=[]; beams=[]; currentMonster=null;
   crewMember=null; crewBeacon=null; targetArrow=null;
   bossDoor=null; doorPanel=null; doorLabel=null; doorOpen=false;
+  keyPieces=0; jumpVy=0; platforms=[]; mathRocks=[];
   const def=worldDef();
   scene.background=new THREE.Color(def.sky);
-  scene.fog=new THREE.Fog(def.fog,62,155);
+  scene.fog=new THREE.Fog(def.fog,85,210);
 
-  const ground=mesh(worldGroup,new THREE.CircleGeometry(46,56),def.ground,0,0,0,{noShadow:true});
+  const ground=mesh(worldGroup,new THREE.CircleGeometry(SETTINGS.worldRadius,64),def.ground,0,0,0,{noShadow:true});
   ground.rotation.x=-Math.PI/2;
-  const rim=mesh(worldGroup,new THREE.TorusGeometry(46,.55,10,72),def.accent,0,.18,0,
+  const rim=mesh(worldGroup,new THREE.TorusGeometry(SETTINGS.worldRadius,.55,10,84),def.accent,0,.18,0,
     {emissive:def.accent,emissiveIntensity:.35,noShadow:true});
   rim.rotation.x=Math.PI/2;
   // Landing pad under the rocket
@@ -474,12 +482,68 @@ function buildWorld(){
     });
   }
 
+  buildPlatformsAndRocks(def);
   buildRocket();
   buildPig();
   buildMonsters();
-  shipPos.set(0,2.6,14);
+  shipPos.set(ROCKET_POS.x,2.6,ROCKET_POS.z+10); // spawn next to the rocket
   shipHeading=Math.PI;   // face the monsters, away from the camera
   updateWorldBanner();
+}
+function platformHeightAt(x,z){
+  let h=0;
+  for(const pf of platforms)
+    if(Math.hypot(x-pf.x,z-pf.z)<pf.r)h=Math.max(h,pf.h);
+  return h;
+}
+function buildPlatformsAndRocks(def){
+  // Raised plateaus and stepping stones: jump to reach the monsters
+  const plats=[[-36,-20,10,3],[36,-30,10,3.6],[0,-46,12,2.2],
+               [-24,-12,4.5,1.6],[24,-20,4.5,1.8],[-14,8,5,1.5],[8,-2,5,1.7],[-38,20,8,2]];
+  plats.forEach(([x,z,r,h])=>{
+    const disc=mesh(worldGroup,new THREE.CylinderGeometry(r,r+1.2,h,28),
+      def.accent,x,h/2,z,{roughness:.95});
+    disc.receiveShadow=true;
+    platforms.push({x,z,r,h});
+  });
+  // Rock walls with gaps blocked by math rocks
+  const walls=[{z:-12,gap:-18},{z:10,gap:22}];
+  walls.forEach(w=>{
+    for(let x=-52;x<=52;x+=4){
+      if(Math.abs(x-w.gap)<5)continue;
+      mesh(worldGroup,new THREE.BoxGeometry(4.1,4.6,2.2),0x6c757d,x,2.3,w.z);
+      colliders.push({x,z:w.z,r:2.1});
+    }
+    buildMathRock(w.gap,w.z);
+  });
+  buildMathRock(0,-30); // guards the approach to the boss door
+}
+function buildMathRock(x,z){
+  const group=new THREE.Group();
+  group.position.set(x,0,z);
+  worldGroup.add(group);
+  const boulder=mesh(group,new THREE.IcosahedronGeometry(3.4,0),0x868e96,0,2.6,0);
+  boulder.scale.set(1.25,.95,1);
+  mesh(group,new THREE.IcosahedronGeometry(1.6,0),0xadb5bd,-2.4,1.2,1.2);
+  mesh(group,new THREE.IcosahedronGeometry(1.3,0),0x6c757d,2.5,1,1);
+  const label=labelSprite("🧮 Math Rock",8.5);
+  label.position.set(0,7.6,0);
+  group.add(label);
+  const rock={group,name:"Math Rock",baseX:x,baseZ:z,health:1,maxHealth:1,
+    boss:false,rock:true,defeated:false,phase:0,armL:null,armR:null,healthLabel:null};
+  mathRocks.push(rock);
+  colliders.push({x,z,r:3.4,rock});
+}
+function engageRock(rock){
+  currentMonster=rock;
+  phase="engage";
+  engageStart=performance.now();
+  engageFrom.copy(shipPos);
+  battleSpot.set(rock.baseX,2.6+platformHeightAt(rock.baseX,rock.baseZ+13),rock.baseZ+13);
+  $("problem").textContent="🧮 Math Rock!";
+  $("msg").textContent="Answer one math problem to blow up the rock!";
+  setObjective("🧮 Blast the Math Rock with a correct answer!");
+  beep(330,160);
 }
 function buildPig(){
   pig=new THREE.Group();
@@ -547,11 +611,12 @@ function monsterEye(parent,x,y,z,r=0.42){
   mesh(parent,new THREE.SphereGeometry(r*.48,14,10),0x16161d,x,y,z+r*.78,{noShadow:true});
 }
 function buildMonsters(){
-  const positions=[[-19,2],[19,3],[0,-24]]; // 2 regulars, boss center-back behind door
+  const positions=[[-36,-20],[36,-30],[0,-46]]; // spread out: harder to find
   const palette=MONSTER_PALETTES[Math.min(stageIndex(),MONSTER_PALETTES.length-1)];
   positions.forEach(([x,z],i)=>{
     const group=new THREE.Group();
-    group.position.set(x,0,z);
+    const baseY=platformHeightAt(x,z);
+    group.position.set(x,baseY,z);
     worldGroup.add(group);
     const color=palette[i%palette.length];
     let armL,armR;
@@ -621,7 +686,7 @@ function buildMonsters(){
     nameLabel.position.set(0,boss?13.2:10.15,0);
     group.add(nameLabel);
     const maxHealth=boss?difficulty().bossHealth:difficulty().regularHealth;
-    const monster={group,name,baseX:x,baseZ:z,health:maxHealth,maxHealth,boss,
+    const monster={group,name,baseX:x,baseZ:z,baseY,health:maxHealth,maxHealth,boss,
       defeated:false,phase:Math.random()*Math.PI*2,armL,armR,healthLabel:null};
     monsters.push(monster);
     updateMonsterHearts(monster);
@@ -631,7 +696,7 @@ function buildMonsters(){
 }
 function buildBossDoor(){
   bossDoor=new THREE.Group();
-  bossDoor.position.set(0,0,-16.5);
+  bossDoor.position.set(0,platformHeightAt(0,-38.5),-38.5);
   worldGroup.add(bossDoor);
   [-5.2,5.2].forEach(x=>{
     mesh(bossDoor,new THREE.BoxGeometry(1.7,11,1.7),0x6c757d,x,5.5,0);
@@ -649,7 +714,7 @@ function buildBossDoor(){
   doorLabel=labelSprite("🔒 BOSS DOOR",9.5);
   doorLabel.position.set(0,14.2,0);
   bossDoor.add(doorLabel);
-  colliders.push({x:0,z:-16.5,r:4.6,door:true});
+  colliders.push({x:0,z:-38.5,r:4.6,door:true});
 }
 function unlockBossDoor(){
   if(doorOpen)return;
@@ -659,7 +724,7 @@ function unlockBossDoor(){
   doorLabel=labelSprite("🔓 BOSS DOOR OPEN!",10.5);
   doorLabel.position.set(0,14.2,0);
   bossDoor.add(doorLabel);
-  explode(new THREE.Vector3(0,6,-16.5),true,0xffd93d);
+  explode(new THREE.Vector3(0,6,-38.5),true,0xffd93d);
   beep(523,150); setTimeout(()=>beep(659,150),140);
   setTimeout(()=>beep(784,150),280); setTimeout(()=>beep(1046,320),420);
 }
@@ -678,7 +743,7 @@ function engageMonster(monster){
   phase="engage";
   engageStart=performance.now();
   engageFrom.copy(shipPos);
-  battleSpot.set(Math.max(-18,Math.min(18,monster.baseX)),3.1,monster.baseZ+15);
+  battleSpot.set(monster.baseX,2.6+(monster.baseY||0),monster.baseZ+15);
   $("problem").textContent="👾 "+monster.name+" battle!";
   $("msg").textContent="Answer "+monster.maxHealth+
     " questions to beat "+monster.name+"!";
@@ -690,6 +755,7 @@ function engageMonster(monster){
 function buildCrewMember(crew){
   crewMember=new THREE.Group();
   crewMember.position.copy(CREW_POS);
+  crewMember.position.y=platformHeightAt(CREW_POS.x,CREW_POS.z);
   worldGroup.add(crewMember);
   mesh(crewMember,new THREE.CapsuleGeometry(.82,1.15,8,18),crew.color,0,1.55,0);
   mesh(crewMember,new THREE.SphereGeometry(.88,26,18),0xffd6ba,0,3.05,0);
@@ -833,12 +899,34 @@ function hud(){
   $("progressTotal").textContent=SETTINGS.monstersToBeat;
   if(!currentMonster)$("monsterHearts").textContent="—";
   $("crew").textContent=loadSave().crew;
+  $("keyPieces").textContent=keyPieces;
 }
 function setObjective(text){ $("objective").textContent=text; }
 
 /* ---------- Answer flow: each correct answer hits the monster ---------- */
 function answerRight(orb){
   if(phase!=="battle"||!currentMonster)return;
+  if(currentMonster.rock){
+    const rock=currentMonster;
+    streak++; waveCorrect++; waveTotal++;
+    score+=15;
+    bumpFact(problem.fact,true);
+    explode(new THREE.Vector3(rock.baseX,3.4,rock.baseZ),true,0xadb5bd);
+    worldGroup.remove(rock.group);
+    rock.defeated=true;
+    colliders=colliders.filter(c=>c.rock!==rock);
+    currentMonster=null;
+    phase="approach";
+    shipHeading=Math.PI;
+    $("problem").textContent="💥 Rock blasted!";
+    $("msg").textContent="✅ "+solvedText()+"  +15  The path is clear!";
+    setObjective("👾 Keep exploring! Beat both monsters to unlock the boss door.");
+    $("typebox").style.display="none";
+    if(document.activeElement)document.activeElement.blur();
+    beep(1046,260);
+    hud();
+    return;
+  }
   streak++; waveCorrect++; waveTotal++;
   const pts=10+Math.min(streak,15)*2;
   score+=pts;
@@ -866,7 +954,8 @@ function answerWrong(orb){
   if(orb)explode(orb.group.position,false,0x70d6ff);
   $("msg").textContent="💡 "+solvedText()+
     " — remember that one, it'll come back soon! "+currentMonster.name+
-    " still has "+currentMonster.health+" hearts.";
+    (currentMonster.rock?" The Math Rock is still blocking the path!"
+      :" "+currentMonster.name+" still has "+currentMonster.health+" hearts.");
   beep(200,260);
   hud();
   newProblem();
@@ -875,6 +964,7 @@ function defeatMonster(){
   const monster=currentMonster;
   monster.defeated=true;
   monstersBeaten++;
+  if(!monster.boss){ keyPieces++; hud(); }
   phase="monsterDefeated";
   clearOrbs();
   $("typebox").style.display="none";
@@ -898,7 +988,7 @@ function defeatMonster(){
       shipHeading=Math.PI;
       const boss=monsters.find(m=>m.boss);
       $("problem").textContent="🔓 Boss door unlocked!";
-      $("msg").textContent="Both monsters beaten! Fly through the door and beat "+
+      $("msg").textContent="🔑 Key complete! Both monsters beaten! Fly through the door and beat "+
         (boss?boss.name:"the boss")+" ("+SETTINGS.bossHealth+" hearts) to rescue "+
         CREW[stageIndex()].name+".";
       setObjective("👑 Fly to the boss door and beat the boss!");
@@ -906,11 +996,17 @@ function defeatMonster(){
       phase="approach";
       shipHeading=Math.PI;
       $("problem").textContent="👾 Find another monster!";
-      $("msg").textContent="One more monster to beat, then the boss door unlocks!";
+      $("msg").textContent="🔑 Got a key piece! One more monster to beat for the full key!";
       setObjective("👾 Beat both monsters to unlock the boss door!");
     }
   },1150);
 }
+function jump(){
+  if(!["approach","rescueCrew","rescueRocket"].includes(phase))return;
+  const groundY=2.6+platformHeightAt(shipPos.x,shipPos.z);
+  if(shipPos.y<=groundY+.25)jumpVy=SETTINGS.jumpPower;
+}
+$("jumpBtn").addEventListener("pointerdown",e=>{ e.preventDefault(); jump(); });
 function shoot(){
   if(phase!=="battle"||$("mode").value!=="blaster")return;
   const bolt=mesh(worldGroup,new THREE.CylinderGeometry(.19,.19,2.8,10),0xffd93d,
@@ -1027,7 +1123,7 @@ function start(){
   $("problem").textContent="👾 Find a space monster!";
   $("msg").textContent="Go, "+$("player").value+"! Fly to a monster to start a battle.";
   $("start").textContent="↻ Restart mission";
-  setObjective("👾 Fly to a space monster! Beat both to unlock the boss door.");
+  setObjective("👾 Explore! Find both monsters (jump with Space, blast Math Rocks) to get the key.");
   hud();
 }
 
@@ -1065,6 +1161,7 @@ addEventListener("keydown",e=>{
   keys[k]=true;
   if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
   if(k===" "&&phase==="battle"&&$("mode").value==="blaster")shoot();
+  else if(k===" ")jump();
 });
 addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=false; });
 
@@ -1162,7 +1259,7 @@ function animate(now){
   // Monsters idle in place: bobbing and waving, waiting to be approached
   monsters.forEach(m=>{
     if(m.defeated&&phase!=="monsterDefeated")return;
-    m.group.position.y=Math.abs(Math.sin(elapsed*2.2+m.phase))*.38;
+    m.group.position.y=(m.baseY||0)+Math.abs(Math.sin(elapsed*2.2+m.phase))*.38;
     m.group.rotation.y=Math.sin(elapsed*1.1+m.phase)*.14;
     if(m.armL)m.armL.rotation.z=.75+Math.sin(elapsed*3+m.phase)*.28;
     if(m.armR)m.armR.rotation.z=-.75-Math.sin(elapsed*3+m.phase)*.28;
@@ -1262,16 +1359,24 @@ function animate(now){
         shipHeading=Math.atan2(toTarget.x,toTarget.z);
       }
     }
-    const flat=Math.hypot(shipPos.x,shipPos.z);
-    if(flat>34){ shipPos.x*=34/flat; shipPos.z*=34/flat; }
+    const flat=Math.hypot(shipPos.x,shipPos.z),maxR=SETTINGS.worldRadius-5;
+    if(flat>maxR){ shipPos.x*=maxR/flat; shipPos.z*=maxR/flat; }
     colliders.forEach(c=>{
       const dx=shipPos.x-c.x,dz=shipPos.z-c.z,d=Math.hypot(dx,dz),min=c.r+1.15;
       if(d>0&&d<min){ shipPos.x=c.x+dx/d*min; shipPos.z=c.z+dz/d*min; }
     });
-    shipPos.y+=(3.1-shipPos.y)*Math.min(1,dt*4);
+    const groundY=2.6+platformHeightAt(shipPos.x,shipPos.z);
+    if(jumpVy!==0||shipPos.y>groundY+.05){
+      jumpVy-=SETTINGS.gravity*dt;
+      shipPos.y+=jumpVy*dt;
+      if(shipPos.y<=groundY){ shipPos.y=groundY; jumpVy=0; }
+    } else shipPos.y+=(groundY-shipPos.y)*Math.min(1,dt*5);
     if(pig)pig.rotation.z=0;
 
     if(phase==="approach"){
+      const nearRock=mathRocks.find(r=>!r.defeated&&
+        Math.hypot(shipPos.x-r.baseX,shipPos.z-r.baseZ)<8);
+      if(nearRock)engageRock(nearRock);
       const nearest=monsters.filter(m=>!m.defeated&&(!m.boss||doorOpen))
         .map(m=>({m,d:Math.hypot(shipPos.x-m.baseX,shipPos.z-m.baseZ)}))
         .sort((a,b)=>a.d-b.d)[0];
