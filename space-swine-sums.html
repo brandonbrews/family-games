@@ -100,6 +100,11 @@ import * as THREE from "three";
 
 "use strict";
 const $ = id => document.getElementById(id);
+window.addEventListener("error",e=>{
+  const m=document.getElementById("msg");
+  if(m)m.textContent="⚠️ Game error: "+(e.message||"unknown")+
+    (e.lineno?" (line "+e.lineno+")":"");
+});
 
 /* ============================================================
    KID SETTINGS — change these and see what happens!
@@ -866,9 +871,11 @@ function startRescue(){
     save.unlocked=Math.max(save.unlocked,idx+2);
   storeSave(save);
   rescuedCrew=CREW[Math.min(idx,CREW.length-1)];
-  buildCrewMember(rescuedCrew);
   fillStages(idx);
   $("stage").value=idx;
+  buildCrewMember(rescuedCrew);
+  phase="rescueCrew";
+  if(document.activeElement)document.activeElement.blur();
   $("problem").textContent="🎉 Mission clear!";
   $("msg").textContent="You found "+rescuedCrew.emoji+" "+rescuedCrew.name+
     "! Fly to the golden beacon to pick them up.";
