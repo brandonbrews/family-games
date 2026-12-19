@@ -956,6 +956,113 @@ $("player").onchange=()=>{ fillStages(0); preview(); };
 $("stage").onchange=preview;
 $("mode").onchange=()=>{
   $("typebox").style.display=phase==="battle"&&$("mode").value==="type"?"block":"none";
+  if(phase==="battle"){
+    if($("mode").value==="blaster")spawnOrbs();
+    else clearOrbs();
+  }
+};
+$("check").onclick=()=>{
+  if(phase!=="battle"||!problem)return;
+  const val=parseInt($("answer").value,10);
+  if(Number.isNaN(val))return;
+  $("answer").value="";
+  if(val===problem.answer)answerRight(null);
+  else answerWrong(null);
+  if(phase==="battle")$("answer").focus();
+};
+$("answer").addEventListener("keydown",e=>{
+  if(e.key==="Enter")$("check").click();
+});
+
+/* ---------- Controls ---------- */
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
+  if(k===" "&&phase==="battle"&&$("mode").value==="blaster")shoot();
+});
+addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=false; });
+
+const raycaster=new THREE.Raycaster();
+const dragPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-4);
+function pointerWorld(e){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const ndc=new THREE.Vector2(
+    ((e.clientX-rect.left)/rect.width)*2-1,
+    -((e.clientY-rect.top)/rect.height)*2+1);
+  raycaster.setFromCamera(ndc,camera);
+  const hit=new THREE.Vector3();
+  return raycaster.ray.intersectPlane(dragPlane,hit)?hit:null;
+}
+renderer.domElement.addEventListener("pointerdown",e=>{
+  pointerDownAt=performance.now();
+  const hit=pointerWorld(e);
+  if(hit)dragTarget=hit;
+});
+renderer.domElement.addEventListener("pointermove",e=>{
+  if(e.buttons!==1)return;
+  const hit=pointerWorld(e);
+  if(hit)dragTarget=hit;
+});
+renderer.domElement.addEventListener("pointerup",e=>{
+  const hit=pointerWorld(e);
+  if(hit&&phase==="battle"&&$("mode").value==="blaster"&&
+     performance.now()-pointerDownAt<350){
+    let best=null,bestDist=4.2;
+    for(const o of orbs){
+      const d=Math.hypot(o.group.position.x-hit.x,o.group.position.z-hit.z);
+      if(d<bestDist){ bestDist=d; best=o; }
+    }
+    if(best)answerOrb(best);
+  }
+  dragTarget=null;
+});
+
+function resize(){
+  const w=stageEl.clientWidth||800,h=stageEl.clientHeight||560;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize",resize);
+
+/* ---------- Main loop ---------- */
+let last=performance.now(),elapsed=0;
+function animate(now){
+  requestAnimationFrame(animate);
+  const dt=Math.min(.05,(now-last)/1000); last=now; elapsed+=dt;
+
+  if(pig){
+    pig.position.copy(shipPos);
+    pig.position.y+=Math.sin(elapsed*3.2)*.16;
+    pig.rotation.y=shipHeading;
+    if(phase!=="battle")pig.rotation.z=Math.sin(elapsed*2)*.05;
+  }
+  if(crewMember&&phase==="rescueCrew"){
+    crewMember.position.y=3.1+Math.sin(elapsed*3)*.35;
+    crewMember.rotation.y+=dt*1.6;
+  }
+  if(targetArrow){
+    let target=null;
+    if(phase==="approach"){
+      const m=nearestMonster();
+      if(m)target=new THREE.Vector3(m.baseX,0,m.baseZ);
+    } else if(phase==="rescueCrew")target=crewPos;
+    else if(phase==="rescueRocket")target=ROCKET_POS;
+    if(target){
+      targetArrow.visible=true;
+      targetArrow.position.set(shipPos.x,
+        shipPos.y+3.4+Math.sin(elapsed*4)*.25,shipPos.z);
+      targetArrow.rotation.y=Math.atan2(target.x-shipPos.x,target.z-shipPos.z);
+    } else targetArrow.visible=false;
+  }
+  if(worldGroup)worldGroup.traverse(o=>{
+    if(o.userData.bubble){
+      o.position.y+=dt*.7;
+      if(o.position.y>13)o.position.y=1;
+    }
+  });
+
   // Monsters idle in place: bobbing and waving, waiting to be approached
   monsters.forEach(m=>{
     if(m.defeated&&phase!=="monsterDefeated")return;
