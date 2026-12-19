@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦁 Animal Trivia — Safari!</title>
+<style>
+  body { margin:0; background:#e9f2d0; color:#2f3a1e; font-family:"Comic Sans MS","Chalkboard SE",system-ui,sans-serif; text-align:center; }
+  h1 { margin:12px 0 2px; font-size:32px; }
+  .sub { opacity:.85; margin:0 0 10px; }
+  a.back { display:inline-block; margin:10px 0 0; color:#3e7d2c; font-weight:bold; text-decoration:none; }
+  #hud { font-size:19px; margin:6px 0; }
+  #hud span { margin:0 12px; white-space:nowrap; }
+  #safari { max-width:720px; margin:10px auto; background:#fffdf0; border:4px solid #5b8c3e; border-radius:16px; padding:18px; }
+  #trail { font-size:20px; letter-spacing:3px; min-height:26px; }
+  #category { display:inline-block; margin:8px 0 2px; padding:4px 14px; border-radius:999px; background:#dcebb8; border:2px solid #5b8c3e; font-size:17px; font-weight:bold; }
+  #animal { font-size:64px; line-height:1.15; min-height:74px; }
+  #question { font-size:26px; margin:8px 0 16px; line-height:1.35; }
+  .blank { display:inline-block; min-width:130px; border-bottom:5px solid #b5651d; color:#b5651d; }
+  .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:600px; margin:0 auto; }
+  button { font-size:19px; padding:12px; border:3px solid #5b8c3e; border-radius:12px; background:#fff; cursor:pointer; font-family:inherit; }
+  button:hover:not(:disabled) { background:#eef6d8; }
+  button:disabled { cursor:default; opacity:.85; }
+  button.right { background:#b7e4a8; border-color:#3e7d2c; }
+  button.wrong { background:#f3b8b8; border-color:#a33; }
+  button.gone { visibility:hidden; }
+  #msg { min-height:30px; font-size:20px; margin:14px 0 4px; }
+  #fact { display:none; max-width:600px; margin:8px auto; background:#fff3cd; border:3px dashed #b5651d; border-radius:12px; padding:12px 16px; font-size:18px; line-height:1.4; }
+  .controls { margin:10px 0; font-size:16px; }
+  select, input[type=text] { font-size:18px; padding:8px; border-radius:10px; border:2px solid #5b8c3e; font-family:inherit; }
+  input[type=text] { width:min(340px,70vw); text-align:center; }
+  #passport { max-width:720px; margin:16px auto 30px; background:#fffdf0; border:3px dashed #5b8c3e; border-radius:16px; padding:14px; }
+  #badges { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+  .badge { font-size:13px; padding:4px 8px; border-radius:999px; background:#e3e8d2; opacity:.55; }
+  .badge.got { background:#ffd93d; opacity:1; font-weight:bold; border:2px solid #b5651d; }
+  .hint { opacity:.75; font-size:14px; }
+  .small { font-size:15px; padding:7px 14px; }
+  @media (max-width:560px) {
+    .choices { grid-template-columns:1fr; }
+    #question { font-size:23px; }
+    #hud span { margin:0 6px; }
+  }
+</style>
+</head>
+<body>
+<a class="back" href="index.html">← Back to the Arcade</a>
+<h1>🦁 Animal Trivia 🌍</h1>
+<p class="sub">Go on safari! Pick a continent, answer 10 questions, and collect animal badges.</p>
+<div id="hud">
+  <span>⭐ Score: <b id="score">0</b></span>
+  <span>🔥 Streak: <b id="streak">0</b></span>
+  <span>🏅 Badges: <b id="badgecount">0</b></span>
+</div>
+
+<div class="controls">
+  Where:
+  <select id="where">
+    <option value="All">🌍 All Animals (continents mixed)</option>
+    <option>North America</option>
+    <option>South America</option>
+    <option>Africa</option>
+    <option>Europe</option>
+    <option>Asia</option>
+    <option>Australia &amp; Oceania</option>
+    <option>Antarctica</option>
+    <option>Dinosaurs</option>
+  </select>
+  Level:
+  <select id="level">
+    <option value="basic">Basic — pick the answer</option>
+    <option value="harder">Harder — fill in the blank</option>
+  </select>
+  <button id="newsafari" class="small">🔄 New safari</button>
+</div>
+
+<div id="safari">
+  <div id="trail" title="Your safari trail"></div>
+  <div><span id="category">Ready?</span></div>
+  <div id="animal">🦁</div>
+  <div id="question">Press Start to begin your safari!</div>
+  <div class="choices" id="choices"></div>
+  <div id="typebox" style="display:none">
+    <input type="text" id="answer" placeholder="Type the animal..." autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="check">Check</button>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="fact"></div>
+  <button id="hint" class="small" style="display:none">💡 Hint (-5 points)</button>
+  <button id="next" style="display:none">Next animal ➜</button>
+  <button id="start">▶ Start the safari</button>
+</div>
+
+<div id="passport">
+  <h3 style="margin:4px 0 10px">🏅 Your Animal Badge Collection</h3>
+  <div id="badges"></div>
+  <p class="hint">Get an animal right twice to earn its badge forever. Badges are saved on this Chromebook, so the whole family shares one collection.</p>
+  <button id="reset" class="small">Reset badges</button>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   KID-EDITABLE ANIMAL LIST!
+   Add your own animal by copying one line and changing the words.
+     c    = continent (or "Dinosaurs")
+     e    = emoji picture clue (use 🐾 if there is no good emoji)
+     a    = the answer
+     alt  = other answers that should also count as right
+     q    = the Basic multiple-choice question
+     b    = the Harder fill-in-the-blank sentence (keep the ______)
+     f    = a fun fact shown after answering
+   ============================================================ */
+const ANIMALS = [
+  // ---------- North America ----------
+  {c:"North America",e:"🦬",a:"bison",alt:["american bison","buffalo"],q:"Which huge, shaggy animal with a hump and curved horns roams the North American prairies?",b:"The huge, shaggy prairie animal with a hump and curved horns is the American ______.",f:"A bison can run 35 miles per hour and jump 6 feet high, even though it can weigh as much as a small car."},
+  {c:"North America",e:"🦅",a:"bald eagle",alt:["eagle"],q:"Which bird of prey has a white head, a brown body, and is the national bird of the United States?",b:"The bird of prey with a white head and tail is the bald ______.",f:"A bald eagle nest can be as big as a small room and weigh more than a ton."},
+  {c:"North America",e:"🫎",a:"moose",alt:[],q:"Which animal is the largest kind of deer, with huge flat antlers, and loves cold lakes in Canada and Alaska?",b:"The largest kind of deer, with huge flat antlers, is the ______.",f:"A moose can swim for miles and dive underwater to eat plants from the bottom of a lake."},
+  {c:"North America",e:"🦝",a:"raccoon",alt:[],q:"Which clever night animal wears a black mask and uses its hands like little fingers?",b:"The clever night animal with a black mask and hand-like paws is the ______.",f:"A raccoon can rotate its back feet backwards, so it can climb down a tree headfirst."},
+  {c:"North America",e:"🦋",a:"monarch butterfly",alt:["monarch"],q:"Which orange and black butterfly flies thousands of miles to Mexico for the winter?",b:"The orange and black butterfly that migrates to Mexico is the monarch ______.",f:"Monarch caterpillars eat only milkweed, which makes the butterflies taste bad to birds."},
+  {c:"North America",e:"🐻",a:"grizzly bear",alt:["grizzly"],q:"Which big brown bear has a hump on its shoulders and catches salmon in rivers?",b:"The big brown bear with a shoulder hump that catches salmon is the ______ bear.",f:"That hump is a big muscle that helps a grizzly dig up roots and flip over heavy rocks."},
+  {c:"North America",e:"🦫",a:"beaver",alt:[],q:"Which animal builds dams in streams, has a flat tail, and has big orange front teeth?",b:"The animal that builds dams and slaps its flat tail to warn its family is the ______.",f:"A beaver's front teeth are orange because they contain iron, which makes them extra strong."},
+  {c:"North America",e:"🐊",a:"alligator",alt:["american alligator"],q:"Which big reptile with a broad, rounded snout lives in the swamps of Florida?",b:"The big reptile with a broad, rounded snout in Florida swamps is the American ______.",f:"Baby alligators chirp inside their eggs to tell their mother it is time to hatch."},
+  {c:"North America",e:"🐦",a:"hummingbird",alt:[],q:"Which tiny bird beats its wings so fast they hum, and is the only bird that can fly backwards?",b:"The tiny bird that can fly backwards and hover at flowers is the ______.",f:"A hummingbird's wings can beat about 50 times every second."},
+  {c:"North America",e:"🐻‍❄️",a:"polar bear",alt:[],q:"Which white bear hunts seals on Arctic sea ice in Canada and Alaska?",b:"The white bear that hunts seals on Arctic sea ice is the ______ bear.",f:"Polar bear fur is not really white. Each hair is clear, and the skin underneath is black. And they live at the North Pole, never in Antarctica."},
+
+  // ---------- South America ----------
+  {c:"South America",e:"🦙",a:"llama",alt:[],q:"Which fluffy animal from the Andes Mountains carries packs and is a cousin of the camel, but has no hump?",b:"The fluffy pack animal from the Andes, cousin of the camel, is the ______.",f:"Llamas hum to talk to each other, and they may spit when they are annoyed."},
+  {c:"South America",e:"🦥",a:"sloth",alt:[],q:"Which rainforest animal hangs upside down from branches and moves very, very slowly?",b:"The rainforest animal that hangs upside down and moves very slowly is the ______.",f:"A sloth climbs down from its tree only about once a week, mostly just to poop."},
+  {c:"South America",e:"🐆",a:"jaguar",alt:[],q:"Which spotted big cat is the largest cat in the Americas and loves to swim?",b:"The largest spotted cat in the Americas, which loves to swim, is the ______.",f:"A jaguar's bite is so strong it can crack open a turtle's shell."},
+  {c:"South America",e:"🦜",a:"macaw",alt:["scarlet macaw"],q:"Which bright red, blue, and yellow parrot has a huge beak for cracking nuts?",b:"The bright red, blue, and yellow parrot with a huge beak is a scarlet ______.",f:"Macaws often stay with the same mate for life and can live for 50 years."},
+  {c:"South America",e:"🐾",a:"capybara",alt:[],q:"Which gentle animal is the world's largest rodent and loves to swim in South American rivers?",b:"The world's largest rodent, which loves to swim, is the ______.",f:"Capybaras have slightly webbed toes and can stay underwater for five minutes to hide."},
+  {c:"South America",e:"🐾",a:"toucan",alt:[],q:"Which rainforest bird has an enormous, colorful beak that is surprisingly light?",b:"The rainforest bird with the enormous, colorful beak is the ______.",f:"A toucan tosses fruit into the air and catches it, because its tongue is too short to reach the tip of its beak."},
+  {c:"South America",e:"🐍",a:"anaconda",alt:["green anaconda"],q:"Which giant Amazon snake squeezes its prey and is the heaviest snake in the world?",b:"The giant Amazon snake that squeezes its prey is the green ______.",f:"An anaconda's eyes and nostrils are on top of its head, so it can watch while hiding underwater."},
+  {c:"South America",e:"🐸",a:"poison dart frog",alt:["dart frog","frog"],q:"Which tiny, brightly colored frog warns predators away with poison in its skin?",b:"The tiny, brightly colored frog with poison in its skin is the poison dart ______.",f:"The frog gets its poison from the ants and mites it eats. In a zoo, with different food, it is not poisonous."},
+  {c:"South America",e:"🐒",a:"spider monkey",alt:["monkey"],q:"Which monkey swings through the rainforest using its long arms and a tail that works like a fifth hand?",b:"The monkey whose tail works like a fifth hand is the ______ monkey.",f:"A spider monkey's tail can hold its whole body weight while it reaches for fruit with both hands."},
+  {c:"South America",e:"🐟",a:"piranha",alt:[],q:"Which Amazon fish has razor-sharp teeth and often travels in a group called a shoal?",b:"The Amazon fish with razor-sharp teeth is the ______.",f:"Piranhas are not the monsters from movies. Many eat seeds and fruit, and they mostly scavenge."},
+
+  // ---------- Africa ----------
+  {c:"Africa",e:"🦒",a:"giraffe",alt:[],q:"Which African animal is the tallest land animal, with a very long neck and spots?",b:"The tallest land animal, with a very long neck, is the ______.",f:"A giraffe's neck can be 6 feet long, but it has the same number of neck bones as you: seven."},
+  {c:"Africa",e:"🐘",a:"elephant",alt:["african elephant"],q:"Which animal is the largest land animal in the world, with a trunk and big ears?",b:"The largest land animal in the world, with a trunk and big ears, is the African ______.",f:"An elephant flaps its big ears to cool down, and its trunk can pick up a single leaf or spray a shower of water."},
+  {c:"Africa",e:"🦁",a:"lion",alt:[],q:"Which big cat lives in a group called a pride, and the males have a big mane?",b:"The big cat that lives in a pride, where males have a mane, is the ______.",f:"A lion's roar can be heard from five miles away."},
+  {c:"Africa",e:"🦓",a:"zebra",alt:[],q:"Which African animal looks like a horse wearing black and white stripes?",b:"The horse-like African animal with black and white stripes is the ______.",f:"Every zebra's stripe pattern is different, like a fingerprint. Under the stripes, its skin is black."},
+  {c:"Africa",e:"🦛",a:"hippopotamus",alt:["hippo"],q:"Which huge animal spends the day in African rivers and comes out at night to eat grass?",b:"The huge river animal that comes out at night to eat grass is the ______.",f:"A hippo makes its own pink sunscreen in its skin, and it can run surprisingly fast on land."},
+  {c:"Africa",e:"🦏",a:"rhinoceros",alt:["rhino"],q:"Which huge African animal has two horns on its nose and very thick gray skin?",b:"The huge gray animal with two horns on its nose is the ______.",f:"A rhino's horn is made of keratin, the same stuff as your fingernails."},
+  {c:"Africa",e:"🐆",a:"cheetah",alt:[],q:"Which spotted cat is the fastest land animal, with black tear marks under its eyes?",b:"The fastest land animal, a spotted cat with tear marks, is the ______.",f:"A cheetah can sprint about 60 miles per hour, but only for a short burst before it needs to rest."},
+  {c:"Africa",e:"🦍",a:"gorilla",alt:[],q:"Which gentle, strong ape walks on its knuckles and lives in a family group led by a silverback?",b:"The gentle ape that walks on its knuckles is the ______.",f:"Gorillas are mostly plant eaters. A silverback is an older male whose back hair has turned silver."},
+  {c:"Africa",e:"🐾",a:"ostrich",alt:[],q:"Which African bird is the largest bird in the world, cannot fly, and lays the biggest eggs?",b:"The largest bird in the world, which cannot fly, is the ______.",f:"An ostrich's eyes are bigger than its brain, and its kick is powerful enough to scare off a lion."},
+  {c:"Africa",e:"🐊",a:"crocodile",alt:["nile crocodile"],q:"Which big reptile hides in African rivers with only its eyes above the water, waiting to ambush prey?",b:"The big river reptile that ambushes prey in the Nile is the Nile ______.",f:"A mother crocodile gently carries her babies to the water in her mouth, between her sharp teeth."},
+
+  // ---------- Europe ----------
+  {c:"Europe",e:"🦊",a:"fox",alt:["red fox"],q:"Which clever orange animal has a bushy tail with a white tip and can hear mice under snow?",b:"The clever orange animal with a bushy white-tipped tail is the red ______.",f:"A fox listens for mice moving under snow, then leaps high and dives in headfirst to catch them."},
+  {c:"Europe",e:"🦔",a:"hedgehog",alt:[],q:"Which small animal is covered in spines and curls into a ball when it is scared?",b:"The small spiny animal that curls into a ball is the ______.",f:"A hedgehog has about 5,000 spines, and it sleeps through much of the winter in a nest of leaves."},
+  {c:"Europe",e:"🦡",a:"badger",alt:[],q:"Which sturdy animal has black and white stripes on its face and digs an underground home called a sett?",b:"The animal with black and white face stripes that digs a sett is the ______.",f:"A badger sett can have many tunnels and rooms, and badger families may use it for generations."},
+  {c:"Europe",e:"🦦",a:"otter",alt:["european otter","river otter"],q:"Which playful river animal slides down muddy banks and has very thick, waterproof fur?",b:"The playful river animal that slides down muddy banks is the ______.",f:"An otter's fur is so thick that water hardly reaches its skin, which keeps it warm in cold rivers."},
+  {c:"Europe",e:"🐾",a:"puffin",alt:["atlantic puffin"],q:"Which seabird with a colorful orange beak nests in burrows on cliffs in places like Iceland?",b:"The seabird with the colorful orange beak that nests in cliff burrows is the ______.",f:"A puffin flies underwater by flapping its wings, chasing fish like a little penguin with a clown beak."},
+  {c:"Europe",e:"🦌",a:"reindeer",alt:[],q:"Which northern deer is the only deer where both males and females grow antlers?",b:"The northern deer where both males and females grow antlers is the ______.",f:"In North America, wild reindeer are called caribou. Their hooves change with the seasons to grip snow and mud."},
+  {c:"Europe",e:"🐗",a:"wild boar",alt:["boar"],q:"Which hairy wild pig has tusks and digs up the forest floor with its snout?",b:"The hairy wild pig with tusks that digs with its snout is the wild ______.",f:"Baby wild boars are striped like little watermelons, which helps them hide in the forest."},
+  {c:"Europe",e:"🦉",a:"owl",alt:["barn owl"],q:"Which night bird has a heart-shaped face and flies almost silently to hunt mice in the dark?",b:"The night bird with a heart-shaped face and silent wings is the barn ______.",f:"A barn owl can find a mouse in total darkness just by listening. Its ears are at different heights to pinpoint sounds."},
+  {c:"Europe",e:"🐾",a:"lynx",alt:["eurasian lynx"],q:"Which shy forest cat has tufts of black hair on its ears and huge paws like snowshoes?",b:"The shy forest cat with ear tufts and snowshoe paws is the ______.",f:"Those huge paws spread a lynx's weight out, so it can walk on top of deep snow."},
+  {c:"Europe",e:"🐐",a:"ibex",alt:["alpine ibex"],q:"Which mountain goat with huge curved, ridged horns climbs steep cliffs in the Alps?",b:"The mountain goat with huge curved horns that climbs Alpine cliffs is the ______.",f:"Ibex sometimes climb nearly vertical dam walls just to lick the salt and minerals off the stone."},
+
+  // ---------- Asia ----------
+  {c:"Asia",e:"🐅",a:"tiger",alt:["bengal tiger"],q:"Which orange big cat with black stripes is the largest big cat and loves to swim?",b:"The largest big cat, orange with black stripes, is the ______.",f:"A tiger's stripes go all the way down to its skin, and no two tigers have the same pattern."},
+  {c:"Asia",e:"🐼",a:"panda",alt:["giant panda"],q:"Which black and white bear from China eats almost nothing but bamboo?",b:"The black and white bear from China that eats bamboo is the giant ______.",f:"A panda has a special wrist bone that works like a thumb, helping it grip bamboo stalks."},
+  {c:"Asia",e:"🦧",a:"orangutan",alt:[],q:"Which orange ape with very long arms swings through the rainforest treetops of Borneo and Sumatra?",b:"The orange ape with very long arms that lives in Borneo treetops is the ______.",f:"Orangutan means person of the forest. They are smart enough to make tools, like leaf umbrellas."},
+  {c:"Asia",e:"🐆",a:"snow leopard",alt:[],q:"Which pale, spotted cat lives high in the snowy Himalaya mountains and has a very long, fluffy tail?",b:"The pale spotted cat of the snowy Himalayas is the ______ leopard.",f:"A snow leopard cannot roar. It wraps that long tail around itself like a scarf to stay warm."},
+  {c:"Asia",e:"🦎",a:"komodo dragon",alt:["komodo"],q:"Which animal is the largest lizard in the world and lives on a few islands in Indonesia?",b:"The largest lizard in the world, from islands in Indonesia, is the ______ dragon.",f:"A Komodo dragon smells with its forked tongue, flicking it out to taste the air."},
+  {c:"Asia",e:"🐾",a:"red panda",alt:[],q:"Which small, reddish animal with a striped tail lives in Himalayan trees and also eats bamboo?",b:"The small reddish tree animal with a striped tail is the ______ panda.",f:"A red panda wraps its fluffy tail around itself like a blanket on cold nights."},
+  {c:"Asia",e:"🐫",a:"camel",alt:["bactrian camel"],q:"Which desert animal from the cold Gobi Desert has two humps that store fat?",b:"The two-humped desert animal of the Gobi is the Bactrian ______.",f:"The humps store fat, not water. Burning that fat lets a camel go a long time without eating."},
+  {c:"Asia",e:"🦚",a:"peacock",alt:[],q:"Which bird from India spreads a huge tail fan covered in shimmering blue and green eye spots?",b:"The bird that spreads a huge fan of eye-spotted feathers is the ______.",f:"Only the males have the giant tail fan. The females, called peahens, are brown and much better at hiding."},
+  {c:"Asia",e:"🐍",a:"cobra",alt:["king cobra"],q:"Which snake raises the front of its body and spreads a hood when it is threatened?",b:"The snake that raises up and spreads a hood is the king ______.",f:"The king cobra is the longest venomous snake in the world, and it mostly eats other snakes."},
+  {c:"Asia",e:"🐒",a:"snow monkey",alt:["japanese macaque","macaque"],q:"Which monkey from Japan soaks in hot springs to stay warm in the snow?",b:"The Japanese monkey that soaks in hot springs in winter is the ______ monkey.",f:"Snow monkeys have red faces and thick fur, and young ones have been seen playing with snowballs."},
+
+  // ---------- Australia & Oceania ----------
+  {c:"Australia & Oceania",e:"🦘",a:"kangaroo",alt:[],q:"Which Australian animal hops on huge back feet and carries its baby, called a joey, in a pouch?",b:"The hopping Australian animal that carries its joey in a pouch is the ______.",f:"A kangaroo cannot walk backwards, and its tail works like a third leg when it hops."},
+  {c:"Australia & Oceania",e:"🐨",a:"koala",alt:[],q:"Which Australian animal sleeps in eucalyptus trees and eats almost only eucalyptus leaves?",b:"The Australian tree animal that eats eucalyptus leaves is the ______.",f:"Koalas sleep up to 20 hours a day because eucalyptus leaves do not give them much energy. They even have fingerprints like yours."},
+  {c:"Australia & Oceania",e:"🐾",a:"platypus",alt:[],q:"Which strange Australian mammal has a duck-like bill, a beaver-like tail, and lays eggs?",b:"The egg-laying mammal with a duck-like bill is the ______.",f:"A platypus hunts underwater with its eyes closed, sensing tiny electric signals from its prey through its bill."},
+  {c:"Australia & Oceania",e:"🐾",a:"wombat",alt:[],q:"Which sturdy Australian animal digs burrows and poops in cubes?",b:"The burrowing Australian animal that poops in cubes is the ______.",f:"A wombat's pouch faces backwards, so dirt does not fall on the baby while the mother digs."},
+  {c:"Australia & Oceania",e:"🐾",a:"tasmanian devil",alt:["devil"],q:"Which black animal from Tasmania screams loudly and has one of the strongest bites for its size?",b:"The screaming black animal from Tasmania is the Tasmanian ______.",f:"Tasmanian devils are the largest meat-eating marsupials left in the world, and they can eat bones and fur."},
+  {c:"Australia & Oceania",e:"🐾",a:"emu",alt:[],q:"Which tall Australian bird cannot fly, runs very fast, and the father sits on the eggs?",b:"The tall flightless Australian bird whose father sits on the eggs is the ______.",f:"An emu is the second-largest bird in the world, after the ostrich. Emu chicks are striped like watermelons."},
+  {c:"Australia & Oceania",e:"🐾",a:"kiwi",alt:[],q:"Which small, flightless bird from New Zealand comes out at night and sniffs for worms with nostrils at the tip of its beak?",b:"The small flightless night bird from New Zealand is the ______.",f:"A kiwi egg is huge for such a small bird, about as big as an ostrich egg compared to an ostrich."},
+  {c:"Australia & Oceania",e:"🐾",a:"echidna",alt:[],q:"Which spiny Australian animal lays eggs and slurps up ants with a long, sticky tongue?",b:"The spiny egg-laying animal with a long sticky tongue is the ______.",f:"Along with the platypus, the echidna is one of the only mammals in the world that lays eggs."},
+  {c:"Australia & Oceania",e:"🐾",a:"quokka",alt:[],q:"Which small Australian animal is famous for looking like it is always smiling?",b:"The small Australian animal famous for its smile is the ______.",f:"Quokkas hop like tiny kangaroos and carry their babies in a pouch, just like their big cousins."},
+  {c:"Australia & Oceania",e:"🐕",a:"dingo",alt:[],q:"Which wild dog of the Australian desert howls more than it barks?",b:"The wild dog of the Australian desert is the ______.",f:"Dingoes can rotate their wrists, which helps them climb and open things with their paws."},
+
+  // ---------- Antarctica ----------
+  {c:"Antarctica",e:"🐧",a:"penguin",alt:["emperor penguin"],q:"Which tall Antarctic bird cannot fly, and the father keeps the egg warm on his feet all winter?",b:"The tall Antarctic bird whose father keeps the egg on his feet is the emperor ______.",f:"Emperor penguin fathers huddle together in the dark, freezing winter and do not eat for about two months."},
+  {c:"Antarctica",e:"🦭",a:"leopard seal",alt:[],q:"Which spotted Antarctic seal is a fierce hunter that catches penguins?",b:"The spotted Antarctic seal that hunts penguins is the ______ seal.",f:"A leopard seal has a huge mouth and can open it wider than almost any other seal."},
+  {c:"Antarctica",e:"🦭",a:"weddell seal",alt:["weddell"],q:"Which Antarctic seal lives farther south than any other seal and dives deep under the ice?",b:"The seal that lives farther south than any other seal is the ______ seal.",f:"Weddell seals use their teeth to keep breathing holes open in the ice."},
+  {c:"Antarctica",e:"🦭",a:"crabeater seal",alt:["crabeater"],q:"Which Antarctic seal has special teeth for straining tiny krill from the water?",b:"The Antarctic seal with teeth for straining krill is the ______ seal.",f:"Despite its name, the crabeater seal hardly ever eats crabs. It eats krill."},
+  {c:"Antarctica",e:"🐋",a:"orca",alt:["killer whale"],q:"Which black and white ocean hunter, actually a kind of dolphin, hunts seals near Antarctic ice?",b:"The black and white ocean hunter that is really a dolphin is the ______.",f:"Orcas live in family groups called pods, and each pod has its own special calls, like a family language."},
+  {c:"Antarctica",e:"🐋",a:"blue whale",alt:[],q:"Which animal is the largest animal that has ever lived, even bigger than the biggest dinosaur?",b:"The largest animal that has ever lived is the ______ whale.",f:"A blue whale's heart is about the size of a small car, and it eats tiny krill by the ton."},
+  {c:"Antarctica",e:"🦐",a:"krill",alt:[],q:"Which tiny shrimp-like animals swim in huge swarms and feed penguins, seals, and whales?",b:"The tiny shrimp-like animals that feed Antarctic whales are called ______.",f:"A swarm of krill can be so huge it can be seen from space. Almost everything in Antarctica depends on them."},
+  {c:"Antarctica",e:"🐦",a:"snow petrel",alt:["petrel"],q:"Which pure white seabird flies over Antarctic ice and nests among the rocks?",b:"The pure white seabird of the Antarctic is the ______ petrel.",f:"Snow petrels are one of only a few birds that breed only in Antarctica."},
+  {c:"Antarctica",e:"🐦",a:"skua",alt:["antarctic skua"],q:"Which bold Antarctic bird acts like a pirate, stealing food and eggs from penguins?",b:"The pirate-like Antarctic bird that steals penguin eggs is the ______.",f:"Skuas will even tug on a penguin's tail to make it drop its food, then snatch the meal."},
+  {c:"Antarctica",e:"🐋",a:"humpback whale",alt:["humpback"],q:"Which whale sings long songs, leaps out of the water, and has very long front flippers?",b:"The singing whale with very long front flippers is the ______ whale.",f:"Humpback whales sometimes hunt together by blowing a net of bubbles around a school of fish."},
+
+  // ---------- Dinosaurs ----------
+  {c:"Dinosaurs",e:"🦖",a:"tyrannosaurus rex",alt:["t rex","t. rex","tyrannosaurus"],q:"Which huge meat-eating dinosaur had banana-sized teeth, tiny arms, and one of the strongest bites ever?",b:"The huge meat-eating dinosaur with banana-sized teeth and tiny arms was ______ rex.",f:"T. rex teeth were serrated like steak knives, and it had an excellent sense of smell."},
+  {c:"Dinosaurs",e:"🐾",a:"triceratops",alt:[],q:"Which plant-eating dinosaur had three horns and a big bony frill around its head?",b:"The plant-eating dinosaur with three horns and a big frill was ______.",f:"A triceratops skull could be a third of its whole body length, one of the biggest heads of any land animal."},
+  {c:"Dinosaurs",e:"🐾",a:"stegosaurus",alt:[],q:"Which plant-eating dinosaur had bony plates along its back and spikes on its tail?",b:"The dinosaur with plates along its back and spikes on its tail was ______.",f:"Scientists call that spiky tail a thagomizer, a name that started as a joke in a comic strip."},
+  {c:"Dinosaurs",e:"🦕",a:"brachiosaurus",alt:[],q:"Which giant plant-eating dinosaur had a long neck and front legs longer than its back legs, like a giraffe?",b:"The giant long-necked dinosaur with longer front legs was ______.",f:"Brachiosaurus was as tall as a four-story building and probably ate leaves from the tops of trees."},
+  {c:"Dinosaurs",e:"🐾",a:"velociraptor",alt:["raptor"],q:"Which small, feathered dinosaur had a curved claw on each foot and was about the size of a turkey?",b:"The small feathered dinosaur with a curved foot claw was ______.",f:"Real velociraptors were turkey-sized and covered in feathers, much smaller than in the movies."},
+  {c:"Dinosaurs",e:"🐾",a:"ankylosaurus",alt:[],q:"Which dinosaur was covered in bony armor and swung a heavy club at the end of its tail?",b:"The armored dinosaur with a club on its tail was ______.",f:"Even its eyelids had armor. That tail club could break the bones of an attacking predator."},
+  {c:"Dinosaurs",e:"🐾",a:"spinosaurus",alt:[],q:"Which meat-eating dinosaur had a tall sail on its back and a long snout like a crocodile for catching fish?",b:"The fish-eating dinosaur with a tall sail on its back was ______.",f:"Spinosaurus was even longer than T. rex and spent a lot of time in and around rivers."},
+  {c:"Dinosaurs",e:"🦕",a:"diplodocus",alt:[],q:"Which enormous dinosaur had one of the longest necks and tails of all, and stripped leaves with peg-like teeth?",b:"The enormous dinosaur with a whip-like tail and peg teeth was ______.",f:"Diplodocus may have cracked its tail like a whip, making a boom louder than a cannon."},
+  {c:"Dinosaurs",e:"🐾",a:"parasaurolophus",alt:[],q:"Which duck-billed dinosaur had a long, curved crest on its head that may have worked like a trumpet?",b:"The duck-billed dinosaur with a trumpet-like crest was ______.",f:"Air moved through that hollow crest, so parasaurolophus could make deep, honking calls to its herd."},
+  {c:"Dinosaurs",e:"🐾",a:"pachycephalosaurus",alt:[],q:"Which dinosaur had an extremely thick, domed skull, like a built-in helmet?",b:"The dinosaur with a thick domed skull like a helmet was ______.",f:"Its name means thick-headed lizard. Scientists think the dome may have been for showing off, head-butting, or both."}
+];
+
+const CATEGORY_EMOJI = {
+  "North America":"🦬", "South America":"🦥", "Africa":"🦁", "Europe":"🦔",
+  "Asia":"🐼", "Australia & Oceania":"🦘", "Antarctica":"🐧", "Dinosaurs":"🦖"
+};
+const CONTINENTS = Object.keys(CATEGORY_EMOJI).filter(c => c !== "Dinosaurs");
+const $ = id => document.getElementById(id);
+
+let deck = [], index = 0, score = 0, streak = 0, bestStreak = 0, correctRound = 0;
+let current = null, locked = false, hintLevel = 0, started = false;
+let badges = new Set(JSON.parse(localStorage.getItem("animalTriviaBadges") || "[]"));
+let correctCounts = JSON.parse(localStorage.getItem("animalTriviaCorrect") || "{}");
+
+function shuffle(a){
+  for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+function titleCase(s){ return s.replace(/\b\w/g, ch => ch.toUpperCase()); }
+function pool(){
+  const w = $("where").value;
+  if(w === "All") return ANIMALS.filter(a => a.c !== "Dinosaurs");
+  return ANIMALS.filter(a => a.c === w);
+}
+function buildDeck(){
+  const w = $("where").value;
+  if(w !== "All"){
+    // Whole category, least-mastered first-ish, shuffled within that.
+    return shuffle(pool().slice())
+      .sort((x,y) => (correctCounts[x.a]||0) - (correctCounts[y.a]||0))
+      .slice(0,10);
+  }
+  // All Animals: one from every continent, then three more at random.
+  const picked = [], used = new Set();
+  CONTINENTS.forEach(c => {
+    const options = shuffle(ANIMALS.filter(a => a.c === c));
+    picked.push(options[0]); used.add(options[0].a);
+  });
+  const rest = shuffle(pool().filter(a => !used.has(a.a)));
+  while(picked.length < 10 && rest.length) picked.push(rest.pop());
+  return shuffle(picked);
+}
+function renderTrail(){
+  let trail = "";
+  for(let i=0;i<deck.length;i++) trail += i < index ? "🐾" : (i === index && started ? "🔭" : "·");
+  $("trail").textContent = started ? trail : "";
+}
+function renderBadges(){
+  const list = pool();
+  const got = list.filter(a => badges.has(a.a)).length;
+  $("badgecount").textContent = badges.size + "/" + ANIMALS.length;
+  $("badges").innerHTML = "";
+  list.forEach(a => {
+    const span = document.createElement("span");
+    span.className = "badge" + (badges.has(a.a) ? " got" : "");
+    span.textContent = (badges.has(a.a) ? a.e + " " : "") + titleCase(a.a);
+    $("badges").appendChild(span);
+  });
+  if($("where").value !== "All"){
+    const note = document.createElement("div");
+    note.className = "hint"; note.style.width = "100%";
+    note.textContent = got + " of " + list.length + " badges in " + $("where").value + ".";
+    $("badges").appendChild(note);
+  }
+}
+function updateHud(){
+  $("score").textContent = score;
+  $("streak").textContent = streak;
+  renderTrail();
+}
+function startSafari(){
+  deck = buildDeck();
+  index = 0; score = 0; streak = 0; bestStreak = 0; correctRound = 0;
+  started = true;
+  $("start").style.display = "none";
+  showQuestion();
+}
+function showQuestion(){
+  current = deck[index];
+  locked = false; hintLevel = 0;
+  const harder = $("level").value === "harder";
+  $("category").textContent = CATEGORY_EMOJI[current.c] + " " + current.c +
+    "  ·  Question " + (index+1) + " of " + deck.length;
+  $("animal").textContent = harder ? "❓" : current.e;
+  $("msg").textContent = "";
+  $("fact").style.display = "none";
+  $("fact").textContent = "";
+  $("next").style.display = "none";
+  $("hint").style.display = "inline-block";
+  $("hint").disabled = false;
+  $("hint").textContent = "💡 Hint (-5 points)";
+
+  if(harder){
+    $("question").innerHTML = "";
+    current.b.split("______").forEach((part,i,arr) => {
+      $("question").appendChild(document.createTextNode(part));
+      if(i < arr.length-1){
+        const blank = document.createElement("span");
+        blank.className = "blank"; blank.textContent = "?";
+        $("question").appendChild(blank);
+      }
+    });
+    $("choices").innerHTML = "";
+    $("typebox").style.display = "block";
+    $("answer").value = "";
+    $("answer").disabled = false;
+    $("check").disabled = false;
+    setTimeout(() => $("answer").focus(), 50);
+  } else {
+    $("question").textContent = current.q;
+    $("typebox").style.display = "none";
+    const sameCat = ANIMALS.filter(a =>
+      a.c === current.c && a.a !== current.a &&
+      !a.a.includes(current.a) && !current.a.includes(a.a));
+    const distractors = shuffle(sameCat.slice()).slice(0,3);
+    const choices = shuffle([current].concat(distractors));
+    $("choices").innerHTML = "";
+    choices.forEach(choice => {
+      const btn = document.createElement("button");
+      btn.textContent = titleCase(choice.a);
+      btn.dataset.answer = choice.a;
+      btn.onclick = () => answerChoice(btn, choice.a === current.a);
+      $("choices").appendChild(btn);
+    });
+  }
+  updateHud();
+}
+function finishAnswer(wasRight, closeSpelling){
+  locked = true;
+  $("hint").style.display = "none";
+  $("animal").textContent = current.e;
+  let newBadge = false;
+  if(wasRight){
+    streak++; bestStreak = Math.max(bestStreak, streak); correctRound++;
+    const points = $("level").value === "harder" ? 20 : 10;
+    score += points;
+    correctCounts[current.a] = (correctCounts[current.a] || 0) + 1;
+    if(correctCounts[current.a] >= 2 && !badges.has(current.a)){
+      badges.add(current.a); newBadge = true;
+    }
+    localStorage.setItem("animalTriviaCorrect", JSON.stringify(correctCounts));
+    localStorage.setItem("animalTriviaBadges", JSON.stringify([...badges]));
+    $("msg").textContent = (closeSpelling
+      ? "✅ Close enough! It is spelled " + titleCase(current.a) + ". "
+      : "✅ Yes! It is the " + current.a + ". ") +
+      "+" + points + " points." + (newBadge ? " 🏅 New badge earned!" : "");
+  } else {
+    streak = 0;
+    $("msg").textContent = "🌱 Good try! It was the " + current.a + ". You will see it again on another safari.";
+  }
+  $("fact").textContent = "💡 " + current.f;
+  $("fact").style.display = "block";
+  $("next").textContent = index === deck.length - 1 ? "See safari results 🏁" : "Next animal ➜";
+  $("next").style.display = "inline-block";
+  renderBadges();
+  updateHud();
+}
+function answerChoice(btn, wasRight){
+  if(locked) return;
+  document.querySelectorAll("#choices button").forEach(b => {
+    b.disabled = true;
+    if(b.dataset.answer === current.a) b.classList.add("right");
+  });
+  if(!wasRight) btn.classList.add("wrong");
+  finishAnswer(wasRight, false);
+}
+function normalize(s){
+  return s.toLowerCase().trim()
+    .replace(/[.'’]/g,"")
+    .replace(/^(the|a|an)\s+/,"")
+    .replace(/\s+/g," ");
+}
+function variants(a){
+  const out = new Set();
+  [a.a].concat(a.alt || []).forEach(v => {
+    const n = normalize(v);
+    out.add(n);
+    if(n.endsWith("s")) out.add(n.slice(0,-1));
+    else out.add(n + "s");
+  });
+  return [...out];
+}
+function editDistance(a,b){
+  const dp = Array.from({length:a.length+1}, (_,i) => [i]);
+  for(let j=1;j<=b.length;j++) dp[0][j] = j;
+  for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++){
+    dp[i][j] = Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1] + (a[i-1]===b[j-1] ? 0 : 1));
+  }
+  return dp[a.length][b.length];
+}
+function checkTyped(){
+  if(locked || !current) return;
+  const guess = normalize($("answer").value);
+  if(!guess){ $("msg").textContent = "Type an animal first, explorer!"; return; }
+  const accepted = variants(current);
+  const exact = accepted.includes(guess);
+  // Forgive small spelling slips, especially on long dinosaur names.
+  const close = !exact && accepted.some(v =>
+    editDistance(guess, v) <= (v.length >= 8 ? 2 : v.length >= 5 ? 1 : 0));
+  $("answer").disabled = true;
+  $("check").disabled = true;
+  finishAnswer(exact || close, close);
+}
+function useHint(){
+  if(locked || !current) return;
+  score = Math.max(0, score - 5);
+  hintLevel++;
+  if($("level").value === "basic"){
+    const wrong = [...document.querySelectorAll("#choices button")]
+      .filter(b => b.dataset.answer !== current.a && !b.classList.contains("gone"));
+    shuffle(wrong).slice(0,2).forEach(b => { b.classList.add("gone"); b.disabled = true; });
+    $("msg").textContent = "💡 Hint: two wrong answers have vanished.";
+    $("hint").disabled = true;
+  } else if(hintLevel === 1){
+    $("animal").textContent = current.e;
+    $("msg").textContent = "💡 Hint: here is its picture clue.";
+  } else if(hintLevel === 2){
+    const letters = current.a.replace(/[^a-z]/gi,"").length;
+    $("msg").textContent = "💡 Hint: it starts with " + current.a[0].toUpperCase() +
+      " and has " + letters + " letters.";
+    $("hint").disabled = true;
+  }
+  updateHud();
+}
+function showResults(){
+  started = false;
+  const stars = correctRound >= 9 ? "⭐⭐⭐" : correctRound >= 7 ? "⭐⭐" : correctRound >= 5 ? "⭐" : "🌱";
+  $("category").textContent = "🏁 Safari complete!";
+  $("animal").textContent = stars;
+  $("question").textContent = "You got " + correctRound + " of " + deck.length +
+    " right and scored " + score + " points. Best streak: " + bestStreak + ".";
+  $("choices").innerHTML = "";
+  $("typebox").style.display = "none";
+  $("msg").textContent = correctRound >= 7
+    ? "Excellent exploring! Try another continent, or the harder level."
+    : "Good exploring! The ones you missed will come back, and that is how badges are earned.";
+  $("fact").style.display = "none";
+  $("hint").style.display = "none";
+  $("next").style.display = "none";
+  $("start").textContent = "▶ Go on another safari";
+  $("start").style.display = "inline-block";
+  renderTrail();
+  updateHud();
+}
+
+$("start").onclick = startSafari;
+$("newsafari").onclick = startSafari;
+$("check").onclick = checkTyped;
+$("hint").onclick = useHint;
+$("answer").addEventListener("keydown", e => { if(e.key === "Enter") checkTyped(); });
+$("next").onclick = () => {
+  index++;
+  if(index >= deck.length) showResults();
+  else showQuestion();
+};
+$("where").onchange = () => { renderBadges(); if(started) startSafari(); };
+$("level").onchange = () => { if(started) startSafari(); };
+$("reset").onclick = () => {
+  if(confirm("Reset all animal badges on this Chromebook?")){
+    badges = new Set(); correctCounts = {};
+    localStorage.removeItem("animalTriviaBadges");
+    localStorage.removeItem("animalTriviaCorrect");
+    renderBadges();
+  }
+};
+renderBadges();
+updateHud();
+</script>
+</body>
+</html>
