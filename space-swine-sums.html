@@ -35,7 +35,7 @@
 <body>
 <a class="back" href="index.html">← Back to the Arcade</a>
 <h1>🐷 Space Swine Sums 🚀</h1>
-<p class="sub">Blast the asteroid with the right answer. Rescue the crew, get them to the rocket, and launch to the next world!</p>
+<p class="sub">Find the space monsters, answer their questions, rescue the crew, and launch the rocket!</p>
 
 <div class="controls">
   Pilot: <select id="player"><option>Asa</option><option>Bowden</option></select>
@@ -50,8 +50,8 @@
 <div id="hud">
   <span>⭐ Score: <b id="score">0</b></span>
   <span>🔥 Streak: <b id="streak">0</b></span>
-  <span>❤️ Lives: <b id="lives">❤️❤️❤️</b></span>
-  <span>🎯 Correct: <b id="progress">0</b>/10</span>
+  <span>👾 Monster: <b id="monsterHearts">—</b></span>
+  <span>🏆 Monsters beaten: <b id="progress">0</b>/<span id="progressTotal">3</span></span>
   <span>🐷 Crew rescued: <b id="crew">0</b></span>
 </div>
 <div id="problem">Press Start, pilot!</div>
@@ -78,8 +78,9 @@
 <div id="msg" aria-live="polite"></div>
 <button id="start">▶ Start mission</button>
 <p class="hint">
-  Battle: A/D or ←/→ to steer, SPACE to shoot, or tap an asteroid.
-  Rescue: WASD/arrows or drag to fly to the crew member, then to the rocket.
+  Explore: WASD/arrows or drag to fly to a space monster.
+  Battle: A/D or ←/→ to steer, SPACE to shoot an answer orb, or tap an orb.
+  Rescue: fly to the crew member, then to the rocket.
   Wrong answers teach — they never cost a life.
 </p>
 
@@ -104,9 +105,8 @@ const $ = id => document.getElementById(id);
    KID SETTINGS — change these and see what happens!
    ============================================================ */
 const SETTINGS = {
-  rescueGoal: 10,       // correct answers to clear a mission and rescue crew
-  lives: 3,             // correct asteroids that can escape before game over
-  asteroidSpeed: 7.2,   // how fast asteroids fly at you (bigger = harder)
+  monstersToBeat: 3,    // monsters to beat before rescuing the crew member
+  questionsPerMonster: 4, // correct answers needed to beat each monster
   shipSpeed: 19,        // steering speed during battle
   rescueSpeed: 16,      // flying speed during the rescue
   boltSpeed: 58         // laser bolt speed
@@ -217,10 +217,11 @@ let pig = null, pigFlame = null;
 let rocket = null, rocketFlame = null, rocketLabel = null;
 let crewMember = null, crewBeacon = null, targetArrow = null;
 let colliders = [];
-let asteroids = [], bolts = [], particles = [], beams = [];
-let phase = "idle";   // idle | battle | rescueCrew | rescueRocket | launch | clear | over
+let orbs = [], monsters = [], bolts = [], particles = [], beams = [];
+let phase = "idle";   // idle | approach | engage | battle | monsterDefeated | rescueCrew | rescueRocket | launch | clear
 let problem = null;
-let score=0, streak=0, lives=SETTINGS.lives;
+let score=0, streak=0, monstersBeaten=0, currentMonster=null, runToken=0;
+let battleSpot=new THREE.Vector3(0,3.1,10), engageFrom=new THREE.Vector3(), engageStart=0, monsterHitUntil=0;
 let waveCorrect=0, waveTotal=0;
 let clearStars=0, firstClear=false, rescuedCrew=null;
 let launchStart=0, launchCountdownShown=-1;
@@ -334,7 +335,7 @@ function buildWorld(){
   }
   worldGroup=new THREE.Group();
   scene.add(worldGroup);
-  colliders=[]; asteroids=[]; bolts=[]; particles=[]; beams=[];
+  colliders=[]; orbs=[]; monsters=[]; bolts=[]; particles=[]; beams=[]; currentMonster=null;
   crewMember=null; crewBeacon=null; targetArrow=null;
   const def=worldDef();
   scene.background=new THREE.Color(def.sky);
@@ -448,8 +449,9 @@ function buildWorld(){
 
   buildRocket();
   buildPig();
+  buildMonsters();
   shipPos.set(0,2.6,14);
-  shipHeading=0;
+  shipHeading=Math.PI;   // face the monsters, away from the camera
   updateWorldBanner();
 }
 function buildPig(){
@@ -473,6 +475,12 @@ function buildPig(){
   mesh(pig,new THREE.ConeGeometry(.36,.78,12),0xff8fab,.78,2.34,.1,{rz:-.35});
   mesh(pig,new THREE.SphereGeometry(1.48,28,20),0xcaf0f8,0,1.38,.18,
     {transparent:true,opacity:.24,roughness:.08,noShadow:true});
+  // Backpack and curly tail: what you see when the pig faces the monsters
+  mesh(pig,new THREE.BoxGeometry(1.25,1.45,.55),0x2a9d8f,0,1.15,-1.12);
+  mesh(pig,new THREE.SphereGeometry(.34,14,10),0xffd93d,0,1.72,-1.48,
+    {emissive:0xffb703,emissiveIntensity:.6,noShadow:true});
+  const tail=mesh(pig,new THREE.TorusGeometry(.34,.11,10,20),0xff8fab,0,.42,-1.28);
+  tail.rotation.x=.4;
 }
 function buildRocket(){
   rocket=new THREE.Group();
@@ -498,6 +506,111 @@ function buildRocket(){
   rocket.add(rocketLabel);
   colliders.push({x:ROCKET_POS.x,z:ROCKET_POS.z,r:3.1});
 }
+
+/* ---------- Space monsters: three stationary guardians per world ---------- */
+const MONSTER_NAMES=["Gloop","Zorp","Munch","Bloop","Vex","Snaggle","Wobble","Grumbly"];
+const MONSTER_PALETTES=[
+  [0x8ac926,0x9d4edd,0xff70a6],[0x70d6ff,0xc77dff,0xff9770],
+  [0xff595e,0xff924c,0x6a4c93],[0x48cae4,0x90e0ef,0xcdb4db],
+  [0xffb703,0xfb8500,0x2a9d8f],[0x06d6a0,0x118ab2,0xef476f],
+  [0xff70a6,0xffd93d,0x70d6ff]
+];
+function monsterEye(parent,x,y,z,r=0.42){
+  mesh(parent,new THREE.SphereGeometry(r,18,14),0xffffff,x,y,z,{noShadow:true});
+  mesh(parent,new THREE.SphereGeometry(r*.48,14,10),0x16161d,x,y,z+r*.78,{noShadow:true});
+}
+function buildMonsters(){
+  const positions=[[-19,2],[0,-24],[19,3]];
+  const palette=MONSTER_PALETTES[Math.min(stageIndex(),MONSTER_PALETTES.length-1)];
+  positions.forEach(([x,z],i)=>{
+    const group=new THREE.Group();
+    group.position.set(x,0,z);
+    worldGroup.add(group);
+    const color=palette[i%palette.length];
+    let armL,armR;
+    if(i%3===0){ // one-eyed blob
+      const body=mesh(group,new THREE.SphereGeometry(2.65,28,20),color,0,3.15,0);
+      body.scale.y=1.14;
+      const belly=mesh(group,new THREE.SphereGeometry(1.65,24,16),0xfff3b0,0,2.45,1.65);
+      belly.scale.set(1,1.18,.55);
+      monsterEye(group,0,4.65,2.28,.82);
+      mesh(group,new THREE.ConeGeometry(.48,1.55,12),0xffd93d,-1.35,6.15,0,{rz:.38});
+      mesh(group,new THREE.ConeGeometry(.48,1.55,12),0xffd93d,1.35,6.15,0,{rz:-.38});
+      armL=mesh(group,new THREE.CylinderGeometry(.42,.55,3.1,12),color,-3,3.35,0,{rz:.75});
+      armR=mesh(group,new THREE.CylinderGeometry(.42,.55,3.1,12),color,3,3.35,0,{rz:-.75});
+      mesh(group,new THREE.SphereGeometry(.82,16,12),color,-1.35,.55,.9);
+      mesh(group,new THREE.SphereGeometry(.82,16,12),color,1.35,.55,.9);
+      for(let t=-1;t<=1;t++)
+        mesh(group,new THREE.ConeGeometry(.24,.72,8),0xffffff,t*.62,2.95,2.48,{rx:Math.PI});
+    } else if(i%3===1){ // three-eyed octopus alien
+      const head=mesh(group,new THREE.SphereGeometry(2.75,28,20),color,0,4.25,0);
+      head.scale.y=1.08;
+      monsterEye(group,-1.15,4.85,2.28,.52);
+      monsterEye(group,0,5.35,2.48,.62);
+      monsterEye(group,1.15,4.85,2.28,.52);
+      mesh(group,new THREE.CylinderGeometry(.09,.09,1.7,8),color,0,7.55,0);
+      mesh(group,new THREE.SphereGeometry(.48,16,12),0xffd93d,0,8.55,0,
+        {emissive:0xffb703,emissiveIntensity:.75});
+      for(let t=0;t<6;t++){
+        const a=(t/6)*Math.PI*2;
+        const tentacle=mesh(group,new THREE.CylinderGeometry(.34,.52,3.2,10),color,
+          Math.cos(a)*1.9,1.35,Math.sin(a)*1.9);
+        tentacle.rotation.z=Math.cos(a)*.42;
+        tentacle.rotation.x=-Math.sin(a)*.42;
+      }
+      armL=mesh(group,new THREE.CylinderGeometry(.36,.48,3,10),color,-3.15,3.7,0,{rz:.9});
+      armR=mesh(group,new THREE.CylinderGeometry(.36,.48,3,10),color,3.15,3.7,0,{rz:-.9});
+    } else { // robot monster
+      mesh(group,new THREE.BoxGeometry(4.15,3.9,3.15),color,0,2.85,0);
+      mesh(group,new THREE.BoxGeometry(3.35,2.75,3),0xdee2e6,0,6.05,0);
+      monsterEye(group,-.82,6.45,1.58,.5);
+      monsterEye(group,.82,6.45,1.58,.5);
+      mesh(group,new THREE.CylinderGeometry(.09,.09,1.6,8),0x495057,0,8.15,0);
+      mesh(group,new THREE.SphereGeometry(.45,16,12),0xff595e,0,9.05,0,
+        {emissive:0xd90429,emissiveIntensity:.8});
+      for(let t=-2;t<=2;t++)
+        mesh(group,new THREE.ConeGeometry(.27,.82,8),0xffffff,t*.58,5.15,1.58,{rx:Math.PI});
+      mesh(group,new THREE.SphereGeometry(.62,16,12),0xffd93d,0,3.15,1.72,
+        {emissive:0xffb703,emissiveIntensity:.65});
+      armL=mesh(group,new THREE.BoxGeometry(.85,3.5,.85),color,-2.75,3.25,0,{rz:.28});
+      armR=mesh(group,new THREE.BoxGeometry(.85,3.5,.85),color,2.75,3.25,0,{rz:-.28});
+      mesh(group,new THREE.BoxGeometry(1.05,1.25,1.05),0x495057,-1.15,.62,0);
+      mesh(group,new THREE.BoxGeometry(1.05,1.25,1.05),0x495057,1.15,.62,0);
+    }
+    const name=MONSTER_NAMES[(stageIndex()*3+i)%MONSTER_NAMES.length];
+    const nameLabel=labelSprite("👾 "+name,8.6);
+    nameLabel.position.set(0,10.15,0);
+    group.add(nameLabel);
+    const monster={group,name,baseX:x,baseZ:z,health:SETTINGS.questionsPerMonster,
+      defeated:false,phase:Math.random()*Math.PI*2,armL,armR,healthLabel:null};
+    monsters.push(monster);
+    updateMonsterHearts(monster);
+    colliders.push({x,z,r:3});
+  });
+}
+function updateMonsterHearts(monster){
+  if(monster.healthLabel)monster.group.remove(monster.healthLabel);
+  const hearts="❤️".repeat(Math.max(0,monster.health))+
+    "🤍".repeat(Math.max(0,SETTINGS.questionsPerMonster-monster.health));
+  monster.healthLabel=labelSprite(hearts,7.2);
+  monster.healthLabel.position.set(0,8.55,0);
+  monster.group.add(monster.healthLabel);
+  if(currentMonster===monster)$("monsterHearts").textContent=hearts;
+}
+function engageMonster(monster){
+  currentMonster=monster;
+  phase="engage";
+  engageStart=performance.now();
+  engageFrom.copy(shipPos);
+  battleSpot.set(Math.max(-18,Math.min(18,monster.baseX)),3.1,monster.baseZ+15);
+  $("problem").textContent="👾 "+monster.name+" battle!";
+  $("msg").textContent="Answer "+SETTINGS.questionsPerMonster+
+    " questions to beat "+monster.name+"!";
+  setObjective("👾 Battle "+monster.name+"! Correct answers take away its hearts.");
+  updateMonsterHearts(monster);
+  beep(392,160);
+}
+
 function buildCrewMember(crew){
   crewMember=new THREE.Group();
   crewMember.position.copy(CREW_POS);
@@ -568,7 +681,7 @@ function newProblem(){
   else { const a=rand(m.max),b=rand(a+1); text=a+" − "+b+" = ?"; answer=a-b; }
   problem={text,answer,fact};
   $("problem").textContent=text;
-  spawnWave();
+  spawnAnswerOrbs();
 }
 function wrongAnswers(answer){
   const set=new Set(),offsets=[1,-1,2,-2,10,-10,5,-5,3,-3];
@@ -578,36 +691,39 @@ function wrongAnswers(answer){
   }
   return [...set];
 }
-function clearAsteroids(){
-  asteroids.forEach(a=>worldGroup.remove(a.group));
-  asteroids=[];
+function clearOrbs(){
+  orbs.forEach(o=>worldGroup.remove(o.group));
+  orbs=[];
   bolts.forEach(b=>worldGroup.remove(b.mesh));
   bolts=[];
 }
-function spawnWave(){
-  clearAsteroids();
+function spawnAnswerOrbs(){
+  clearOrbs();
+  if($("mode").value!=="blaster"||!currentMonster)return;
   const values=[problem.answer,...wrongAnswers(problem.answer)];
   for(let i=values.length-1;i>0;i--){ const j=rand(i+1); [values[i],values[j]]=[values[j],values[i]]; }
-  const lanes=[-12,-4,4,12];
+  const offsets=[-11,-3.7,3.7,11];
+  const colors=[0xff70a6,0x70d6ff,0xffd93d,0xcaffbf];
   values.forEach((value,i)=>{
     const group=new THREE.Group();
-    const x=lanes[i]+(Math.random()*2-1);
-    const y=3.5+Math.random()*.7;
-    const z=-58-Math.random()*8;
+    const x=battleSpot.x+offsets[i];
+    const y=4.35;
+    const z=currentMonster.baseZ+7.6;
     group.position.set(x,y,z);
-    const rockMesh=mesh(group,new THREE.IcosahedronGeometry(2.25,0),
-      [0x8d6e63,0x757575,0x6d6875,0x9c6644][i%4],0,0,0);
-    rockMesh.scale.set(1.15,.92,1);
-    const label=textSprite(String(value),value>=100?5.8:4.9);
-    label.position.set(0,3.15,.4);
+    const core=mesh(group,new THREE.SphereGeometry(1.62,26,18),colors[i],0,0,0,
+      {emissive:colors[i],emissiveIntensity:.5,roughness:.28});
+    const ring=mesh(group,new THREE.TorusGeometry(2.05,.16,10,36),0xffffff,0,0,0,
+      {emissive:0xffffff,emissiveIntensity:.35,noShadow:true});
+    ring.rotation.x=Math.PI/2.6;
+    // Big, high-contrast number labels, readable from the battle spot
+    const label=textSprite(String(value),value>=100?8.4:7.6);
+    label.position.set(0,3.35,.5);
     group.add(label);
     worldGroup.add(group);
-    asteroids.push({
-      group,rock:rockMesh,value,correct:value===problem.answer,
-      speed:SETTINGS.asteroidSpeed+stageIndex()*.38+Math.random()*.9,
-      spin:(Math.random()-.5)*1.7,wobble:Math.random()*Math.PI*2,baseY:y
-    });
-    rockMesh.userData.asteroid=asteroids[asteroids.length-1];
+    const orb={group,core,ring,value,correct:value===problem.answer,baseY:y,
+      phase:Math.random()*Math.PI*2};
+    orbs.push(orb);
+    core.userData.orb=orb;
   });
 }
 
@@ -636,76 +752,110 @@ function explode(pos,big=false,color=0xffb703){
 function hud(){
   $("score").textContent=score;
   $("streak").textContent=streak;
-  $("lives").textContent="❤️".repeat(Math.max(0,lives))||"💔";
-  $("progress").textContent=Math.min(waveCorrect,SETTINGS.rescueGoal);
+  $("progress").textContent=monstersBeaten;
+  $("progressTotal").textContent=SETTINGS.monstersToBeat;
+  if(!currentMonster)$("monsterHearts").textContent="—";
   $("crew").textContent=loadSave().crew;
 }
 function setObjective(text){ $("objective").textContent=text; }
 
-/* ---------- Answer flow ---------- */
-function answerRight(asteroid){
-  if(phase!=="battle")return;
+/* ---------- Answer flow: each correct answer hits the monster ---------- */
+function answerRight(orb){
+  if(phase!=="battle"||!currentMonster)return;
   streak++; waveCorrect++; waveTotal++;
   const pts=10+Math.min(streak,15)*2;
   score+=pts;
   bumpFact(problem.fact,true);
-  if(asteroid)explode(asteroid.group.position,streak>=5);
+  if(orb)explode(orb.group.position,streak>=5);
+  currentMonster.health--;
+  monsterHitUntil=performance.now()+480;
+  updateMonsterHearts(currentMonster);
+  explode(new THREE.Vector3(currentMonster.baseX,4.2,currentMonster.baseZ),streak>=5);
   $("msg").textContent=(streak>=10?"🔥 ON FIRE! ":streak>=5?"🌟 Super streak! ":"✅ ")+
-    solvedText()+"  +"+pts;
+    solvedText()+"  +"+pts+
+    (currentMonster.health>0
+      ? "  "+currentMonster.name+" has "+currentMonster.health+" heart"+
+        (currentMonster.health===1?"":"s")+" left!"
+      : "  "+currentMonster.name+" is beaten!");
   beep(880,130);
   hud();
-  if(waveCorrect>=SETTINGS.rescueGoal) startRescue();
+  if(currentMonster.health<=0)defeatMonster();
   else newProblem();
 }
-function answerWrong(asteroid){
-  if(phase!=="battle")return;
+function answerWrong(orb){
+  if(phase!=="battle"||!currentMonster)return;
   streak=0; waveTotal++;
   bumpFact(problem.fact,false);
-  if(asteroid)explode(asteroid.group.position,false,0x70d6ff);
+  if(orb)explode(orb.group.position,false,0x70d6ff);
   $("msg").textContent="💡 "+solvedText()+
-    " — remember that one, it'll come back soon!";
+    " — remember that one, it'll come back soon! "+currentMonster.name+
+    " still has "+currentMonster.health+" hearts.";
   beep(200,260);
   hud();
   newProblem();
 }
-function correctEscaped(){
-  lives--; streak=0;
-  bumpFact(problem.fact,false);
-  $("msg").textContent="💡 It got away! "+solvedText();
-  beep(180,340);
+function defeatMonster(){
+  const monster=currentMonster;
+  monster.defeated=true;
+  monstersBeaten++;
+  phase="monsterDefeated";
+  clearOrbs();
+  $("typebox").style.display="none";
+  $("problem").textContent="🎉 "+monster.name+" beaten!";
+  setObjective("🏆 Monsters beaten: "+monstersBeaten+" of "+SETTINGS.monstersToBeat);
+  explode(new THREE.Vector3(monster.baseX,4.5,monster.baseZ),true,0xffd93d);
+  beep(784,160); setTimeout(()=>beep(1046,260),160);
   hud();
-  if(lives<=0) gameOver();
-  else newProblem();
+  const token=runToken;
+  setTimeout(()=>{
+    if(token!==runToken)return;
+    worldGroup.remove(monster.group);
+    monsters=monsters.filter(m=>m!==monster);
+    currentMonster=null;
+    $("monsterHearts").textContent="—";
+    if(monstersBeaten>=SETTINGS.monstersToBeat){
+      startRescue();
+    } else {
+      phase="approach";
+      shipHeading=Math.PI;
+      $("problem").textContent="👾 Find another monster!";
+      $("msg").textContent=(SETTINGS.monstersToBeat-monstersBeaten)+
+        " more monster"+(SETTINGS.monstersToBeat-monstersBeaten===1?"":"s")+
+        " to beat before the rescue.";
+      setObjective("👾 Fly to a space monster! Beat "+
+        (SETTINGS.monstersToBeat-monstersBeaten)+" more to rescue "+
+        CREW[stageIndex()].name+".");
+    }
+  },1150);
 }
 function shoot(){
   if(phase!=="battle"||$("mode").value!=="blaster")return;
-  const bolt=mesh(worldGroup,new THREE.CylinderGeometry(.17,.17,2.6,10),0xffd93d,
-    shipPos.x,shipPos.y+.4,shipPos.z-2.2,
+  const bolt=mesh(worldGroup,new THREE.CylinderGeometry(.19,.19,2.8,10),0xffd93d,
+    shipPos.x,shipPos.y+.5,shipPos.z-2.4,
     {emissive:0xffb703,emissiveIntensity:1.2,rx:Math.PI/2,noShadow:true});
   bolts.push({mesh:bolt});
   beep(1200,60);
 }
-function blastAsteroid(asteroid){
+function blastOrb(orb){
   if(phase!=="battle"||$("mode").value!=="blaster")return;
-  // A quick laser beam from the pig to the tapped asteroid
-  const from=new THREE.Vector3(shipPos.x,shipPos.y+.6,shipPos.z-1.5);
-  const to=asteroid.group.position.clone();
+  const from=new THREE.Vector3(shipPos.x,shipPos.y+.7,shipPos.z-1.5);
+  const to=orb.group.position.clone();
   const length=from.distanceTo(to);
-  const beam=mesh(worldGroup,new THREE.CylinderGeometry(.13,.13,length,8),0xffd93d,
+  const beam=mesh(worldGroup,new THREE.CylinderGeometry(.15,.15,length,8),0xffd93d,
     0,0,0,{emissive:0xffb703,emissiveIntensity:1.2,noShadow:true});
   beam.position.copy(from).add(to).multiplyScalar(.5);
   beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
     to.clone().sub(from).normalize());
   beams.push({mesh:beam,life:.16});
   beep(1200,70);
-  if(asteroid.correct)answerRight(asteroid);
-  else answerWrong(asteroid);
+  if(orb.correct)answerRight(orb);
+  else answerWrong(orb);
 }
 
 /* ---------- Rescue and launch ---------- */
 function startRescue(){
   phase="rescueCrew";
-  clearAsteroids();
+  clearOrbs();
   const idx=stageIndex(),save=loadSave();
   const acc=waveCorrect/Math.max(1,waveTotal);
   clearStars=acc>=.95?3:acc>=.85?2:1;
@@ -766,43 +916,36 @@ function finishLaunch(){
   setObjective("🏆 Mission complete!");
   hud();
 }
-function gameOver(){
-  phase="over";
-  clearAsteroids();
-  $("problem").textContent="💔 Mission over";
-  $("msg").textContent="Score "+score+". The crew believes in you. Press Start to fly again!";
-  setObjective("💔 The asteroids got past. Try again, pilot!");
-  $("start").textContent="▶ Start mission";
-  beep(220,500);
-}
-
 /* ---------- Start / preview ---------- */
 function preview(){
+  runToken++;
   phase="idle";
   buildWorld();
-  score=0; streak=0; lives=SETTINGS.lives; waveCorrect=0; waveTotal=0;
+  score=0; streak=0; monstersBeaten=0; waveCorrect=0; waveTotal=0;
   $("problem").textContent="Press Start, pilot!";
   $("msg").textContent="";
   $("clearOverlay").style.display="none";
   $("typebox").style.display="none";
-  setObjective("🌍 "+worldDef().name+": rescue "+CREW[stageIndex()].emoji+" "+
-    CREW[stageIndex()].name+" by answering "+SETTINGS.rescueGoal+" problems.");
+  setObjective("🌍 "+worldDef().name+": beat "+SETTINGS.monstersToBeat+
+    " space monsters ("+SETTINGS.questionsPerMonster+
+    " questions each), then rescue "+CREW[stageIndex()].emoji+" "+CREW[stageIndex()].name+".");
   hud();
 }
 function start(){
+  runToken++;
   buildWorld();
-  score=0; streak=0; lives=SETTINGS.lives; waveCorrect=0; waveTotal=0;
-  phase="battle";
+  score=0; streak=0; monstersBeaten=0; waveCorrect=0; waveTotal=0;
+  phase="approach";
   $("clearOverlay").style.display="none";
-  $("typebox").style.display=$("mode").value==="type"?"block":"none";
-  $("msg").textContent="Go, "+$("player").value+"! Blast the right answer!";
+  $("typebox").style.display="none";
+  $("problem").textContent="👾 Find a space monster!";
+  $("msg").textContent="Go, "+$("player").value+"! Fly to a monster to start a battle.";
   $("start").textContent="↻ Restart mission";
-  setObjective("☄️ Blast the asteroid with the right answer. "+
-    SETTINGS.rescueGoal+" correct rescues "+CREW[stageIndex()].name+"!");
+  setObjective("👾 Fly to a space monster! Beat "+SETTINGS.monstersToBeat+
+    " monsters to rescue "+CREW[stageIndex()].name+".");
   hud();
-  newProblem();
-  if($("mode").value==="type")$("answer").focus();
 }
+
 $("start").onclick=start;
 $("replayMission").onclick=start;
 $("nextMission").onclick=()=>{
@@ -813,115 +956,73 @@ $("player").onchange=()=>{ fillStages(0); preview(); };
 $("stage").onchange=preview;
 $("mode").onchange=()=>{
   $("typebox").style.display=phase==="battle"&&$("mode").value==="type"?"block":"none";
-  if(phase==="battle"&&$("mode").value==="type")$("answer").focus();
-};
-$("check").onclick=()=>{
-  if(phase!=="battle")return;
-  const v=Number($("answer").value.trim());
-  $("answer").value="";
-  const correct=asteroids.find(a=>a.correct);
-  if(v===problem.answer)answerRight(correct);
-  else answerWrong(null);
-  $("answer").focus();
-};
-$("answer").addEventListener("keydown",e=>{ if(e.key==="Enter")$("check").click(); });
-
-/* ---------- Controls ---------- */
-window.addEventListener("keydown",e=>{
-  keys[e.key.toLowerCase()]=true;
-  if(e.key.startsWith("Arrow"))e.preventDefault();
-  if(e.key===" "&&phase==="battle"&&$("mode").value==="blaster"){
-    e.preventDefault(); shoot();
-  }
-});
-window.addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=false; });
-
-const raycaster=new THREE.Raycaster();
-function pointerNdc(e){
-  const r=renderer.domElement.getBoundingClientRect();
-  return new THREE.Vector2(
-    ((e.clientX-r.left)/r.width)*2-1,
-    -((e.clientY-r.top)/r.height)*2+1);
-}
-function updateDragTarget(e){
-  raycaster.setFromCamera(pointerNdc(e),camera);
-  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-2.6);
-  const point=new THREE.Vector3();
-  if(raycaster.ray.intersectPlane(plane,point))dragTarget=point;
-}
-renderer.domElement.addEventListener("pointerdown",e=>{
-  pointerDownAt={x:e.clientX,y:e.clientY};
-  updateDragTarget(e);
-  if(phase==="battle"&&$("mode").value==="blaster"){
-    raycaster.setFromCamera(pointerNdc(e),camera);
-    const hits=raycaster.intersectObjects(asteroids.map(a=>a.rock),false);
-    if(hits.length)blastAsteroid(hits[0].object.userData.asteroid);
-  }
-});
-renderer.domElement.addEventListener("pointermove",e=>{
-  if(pointerDownAt)updateDragTarget(e);
-});
-window.addEventListener("pointerup",()=>{ pointerDownAt=null; dragTarget=null; });
-
-function resize(){
-  const w=stageEl.clientWidth,h=stageEl.clientHeight;
-  renderer.setSize(w,h,false);
-  camera.aspect=w/h;
-  camera.updateProjectionMatrix();
-}
-window.addEventListener("resize",resize);
-
-/* ---------- Main loop ---------- */
-let lastTime=performance.now(),elapsed=0;
-function animate(now){
-  requestAnimationFrame(animate);
-  const dt=Math.min(.05,(now-lastTime)/1000);
-  lastTime=now; elapsed+=dt;
-
-  // Pig bobbing and flame flicker
-  if(pig){
-    pig.position.copy(shipPos);
-    pig.position.y+=Math.sin(elapsed*2.4)*.18;
-    pig.rotation.y=shipHeading;
-    if(pigFlame)pigFlame.scale.set(1,.85+Math.sin(elapsed*18)*.22,1);
-  }
-  if(targetArrow)targetArrow.position.y=7.4+Math.sin(elapsed*3.2)*.55;
-  worldGroup?.traverse(o=>{
-    if(o.userData.bubble)o.position.y+=Math.sin(elapsed*1.4+o.position.x)*dt*.35;
+  // Monsters idle in place: bobbing and waving, waiting to be approached
+  monsters.forEach(m=>{
+    if(m.defeated&&phase!=="monsterDefeated")return;
+    m.group.position.y=Math.abs(Math.sin(elapsed*2.2+m.phase))*.38;
+    m.group.rotation.y=Math.sin(elapsed*1.1+m.phase)*.14;
+    if(m.armL)m.armL.rotation.z=.75+Math.sin(elapsed*3+m.phase)*.28;
+    if(m.armR)m.armR.rotation.z=-.75-Math.sin(elapsed*3+m.phase)*.28;
+    if(m===currentMonster&&performance.now()<monsterHitUntil){
+      m.group.position.x=m.baseX+Math.sin(now/18)*.32;
+      m.group.scale.setScalar(1.07);
+    } else {
+      m.group.position.x=m.baseX;
+      if(!(phase==="monsterDefeated"&&m===currentMonster))m.group.scale.setScalar(1);
+    }
   });
+  if(phase==="monsterDefeated"&&currentMonster){
+    const g=currentMonster.group;
+    g.rotation.y+=dt*7;
+    g.position.y+=dt*3.2;
+    g.scale.multiplyScalar(Math.max(.02,1-dt*1.7));
+  }
 
-  if(phase==="battle"){
+  if(phase==="engage"&&currentMonster){
+    const t=Math.min(1,(now-engageStart)/650);
+    const ease=1-Math.pow(1-t,3);
+    shipPos.lerpVectors(engageFrom,battleSpot,ease);
+    let diff=Math.PI-shipHeading;
+    while(diff>Math.PI)diff-=Math.PI*2;
+    while(diff<-Math.PI)diff+=Math.PI*2;
+    shipHeading+=diff*Math.min(1,dt*7);
+    if(t>=1){
+      phase="battle";
+      shipHeading=Math.PI;
+      $("typebox").style.display=$("mode").value==="type"?"block":"none";
+      setObjective("👾 Battle "+currentMonster.name+"! "+
+        ($("mode").value==="type"
+          ? "Type each answer to hit it."
+          : "Shoot the answer orb to hit it."));
+      newProblem();
+      if($("mode").value==="type")$("answer").focus();
+    }
+  }
+
+  if(phase==="battle"&&currentMonster){
     let steer=0;
     if(keys.arrowleft||keys.a)steer-=1;
     if(keys.arrowright||keys.d)steer+=1;
     shipPos.x+=steer*SETTINGS.shipSpeed*dt;
     if(dragTarget)shipPos.x+=(dragTarget.x-shipPos.x)*Math.min(1,dt*8);
-    shipPos.x=Math.max(-14,Math.min(14,shipPos.x));
-    shipPos.z+=(14-shipPos.z)*Math.min(1,dt*5);
-    shipHeading+=(0-shipHeading)*Math.min(1,dt*6);
+    shipPos.x=Math.max(battleSpot.x-12.5,Math.min(battleSpot.x+12.5,shipPos.x));
+    shipPos.z+=(battleSpot.z-shipPos.z)*Math.min(1,dt*6);
+    shipPos.y+=(battleSpot.y-shipPos.y)*Math.min(1,dt*6);
+    shipHeading=Math.PI;   // face the monster and the answer orbs
     if(pig)pig.rotation.z=-steer*.28;
 
-    let escaped=false;
-    for(const a of [...asteroids]){
-      a.group.position.z+=a.speed*dt;
-      a.group.position.y=a.baseY+Math.sin(elapsed*2+a.wobble)*.28;
-      a.rock.rotation.x+=a.spin*dt;
-      a.rock.rotation.y+=a.spin*.7*dt;
-      if(a.group.position.z>19){
-        if(a.correct){ escaped=true; break; }
-        worldGroup.remove(a.group);
-        asteroids.splice(asteroids.indexOf(a),1);
-      }
-    }
-    if(escaped)correctEscaped();
-
+    orbs.forEach(o=>{
+      o.group.position.y=o.baseY+Math.sin(elapsed*2.6+o.phase)*.3;
+      o.core.rotation.y+=dt*1.8;
+      o.ring.rotation.z+=dt*1.4;
+    });
     for(const b of [...bolts]){
       b.mesh.position.z-=SETTINGS.boltSpeed*dt;
       let hit=null;
-      for(const a of asteroids){
-        if(Math.abs(b.mesh.position.z-a.group.position.z)<1.8&&
-           Math.abs(b.mesh.position.x-a.group.position.x)<2.35){
-          hit=a; break;
+      for(const o of orbs){
+        if(Math.abs(b.mesh.position.z-o.group.position.z)<1.9&&
+           Math.abs(b.mesh.position.x-o.group.position.x)<2.45){
+          hit=o; break;
         }
       }
       if(hit){
@@ -931,14 +1032,14 @@ function animate(now){
         else answerWrong(hit);
         break;
       }
-      if(b.mesh.position.z<-70){
+      if(b.mesh.position.z<currentMonster.baseZ-8){
         worldGroup.remove(b.mesh);
         bolts.splice(bolts.indexOf(b),1);
       }
     }
   }
 
-  if(phase==="rescueCrew"||phase==="rescueRocket"){
+  if(phase==="approach"||phase==="rescueCrew"||phase==="rescueRocket"){
     const move=new THREE.Vector3();
     if(keys.arrowup||keys.w)move.z-=1;
     if(keys.arrowdown||keys.s)move.z+=1;
@@ -965,9 +1066,20 @@ function animate(now){
     shipPos.y+=(3.1-shipPos.y)*Math.min(1,dt*4);
     if(pig)pig.rotation.z=0;
 
+    if(phase==="approach"){
+      const nearest=monsters.filter(m=>!m.defeated)
+        .map(m=>({m,d:Math.hypot(shipPos.x-m.baseX,shipPos.z-m.baseZ)}))
+        .sort((a,b)=>a.d-b.d)[0];
+      if(nearest){
+        setObjective("👾 Fly to "+nearest.m.name+"! Distance: "+
+          Math.max(0,Math.round(nearest.d-8))+"m · Monsters beaten: "+
+          monstersBeaten+" of "+SETTINGS.monstersToBeat);
+        if(nearest.d<8.6)engageMonster(nearest.m);
+      }
+    }
     const target=phase==="rescueCrew"?CREW_POS:ROCKET_POS;
     const dist=Math.hypot(shipPos.x-target.x,shipPos.z-target.z);
-    setObjective(phase==="rescueCrew"
+    if(phase!=="approach")setObjective(phase==="rescueCrew"
       ? "🛟 Rescue "+rescuedCrew.name+"! Distance: "+Math.max(0,Math.round(dist-3))+"m"
       : "🚀 Take "+rescuedCrew.name+" to the rocket! Distance: "+Math.max(0,Math.round(dist-5))+"m");
     if(phase==="rescueCrew"&&crewMember){
@@ -1030,9 +1142,12 @@ function animate(now){
 
   // Camera by phase
   let camTarget,camPos;
-  if(phase==="rescueCrew"||phase==="rescueRocket"){
+  if(phase==="approach"||phase==="rescueCrew"||phase==="rescueRocket"){
     camPos=new THREE.Vector3(shipPos.x,shipPos.y+17,shipPos.z+25);
     camTarget=new THREE.Vector3(shipPos.x,shipPos.y+1,shipPos.z-4);
+  } else if((phase==="battle"||phase==="engage"||phase==="monsterDefeated")&&currentMonster){
+    camPos=new THREE.Vector3(shipPos.x*.68,9.2,shipPos.z+17.5);
+    camTarget=new THREE.Vector3(currentMonster.baseX,4.4,currentMonster.baseZ);
   } else if(phase==="launch"||phase==="clear"){
     const ry=rocket?rocket.position.y:0;
     camPos=new THREE.Vector3(ROCKET_POS.x*.45,11+ry*.58,31);
