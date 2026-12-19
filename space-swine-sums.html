@@ -954,7 +954,7 @@ function startRescue(){
   buildCrewMember(rescuedCrew);
   phase="rescueCrew";
   if(document.activeElement)document.activeElement.blur();
-  $("problem").textContent="🎉 Mission clear!";
+  $("problem").textContent="🎉 Boss beaten! Rescue "+rescuedCrew.name+"!";
   $("msg").textContent="You found "+rescuedCrew.emoji+" "+rescuedCrew.name+
     "! Fly to the golden beacon to pick them up.";
   setObjective("🛟 Rescue "+rescuedCrew.name+"! Fly to the golden beacon.");
@@ -1199,6 +1199,7 @@ function animate(now){
           ? "Type each answer to hit it."
           : "Shoot the answer orb to hit it."));
       newProblem();
+      $("answer").value="";
       if($("mode").value==="type")$("answer").focus();
     }
   }
@@ -1283,7 +1284,7 @@ function animate(now){
     }
     const target=phase==="rescueCrew"?CREW_POS:ROCKET_POS;
     const dist=Math.hypot(shipPos.x-target.x,shipPos.z-target.z);
-    if(phase!=="approach")setObjective(phase==="rescueCrew"
+    if(phase==="rescueCrew"||phase==="rescueRocket")setObjective(phase==="rescueCrew"
       ? "🛟 Rescue "+rescuedCrew.name+"! Distance: "+Math.max(0,Math.round(dist-3))+"m"
       : "🚀 Take "+rescuedCrew.name+" to the rocket! Distance: "+Math.max(0,Math.round(dist-5))+"m");
     if(phase==="rescueCrew"&&crewMember){
@@ -1298,7 +1299,8 @@ function animate(now){
         crewMember.position.y=shipPos.y-1.5+Math.abs(Math.sin(elapsed*5))*.25;
         crewMember.rotation.y=shipHeading;
       }
-      if(dist<5.4)startLaunch();
+      const rocketDist=Math.hypot(shipPos.x-ROCKET_POS.x,shipPos.z-ROCKET_POS.z);
+      if(rocketDist<5.4)startLaunch();
     }
   }
 
