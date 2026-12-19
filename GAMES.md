@@ -60,6 +60,8 @@ or a playtest teaches us something. One line per game in the table; details belo
 | 2026-12-19 | Present Dropper | Bowden | Played through the mockup. Asked to type answers instead of multiple choice (now a dropdown: Type it / Pick a chimney), and added a countdown: snowman throws a snowball when time runs out, 3 hits and Santa crashes |
 | 2026-12-19 | Space Swine Sums | Dad | Asked to make it 3D: every stage a new world, and each rescued crew member means heading to a rocket ship. Rebuilt in Three.js with 7 worlds (Bowden's 4 stages use the first four), playable rescue phase (fly to crew, then to rocket), countdown launch, same saves/fact weights |
 | 2026-12-19 | Space Swine Sums | Asa + Dad | Turn pig to face targets; replace asteroids with stationary space monsters you approach; bigger answer numbers; each monster battle is 4 questions (hearts drain), beat 3 monsters per stage (12 correct) then rescue flow. Asa liked rescuing Pip and blasting off |
+| 2026-12-19 | Space Swine Sums | Dad | Boss door + difficulty ramp: 2 regular monsters unlock a locked boss door, crowned boss (8 hearts, bigger) must be beaten before rescue/rocket. World 1 super easy; later worlds: regular hearts Asa 4,4,5,5,6,6,7 / Bowden 3,3,4,4, answer orbs Asa 4,4,5,5,5,6,6 / Bowden 3,3,4,4, wrong answers get closer. Knobs in SETTINGS. Commit `d3be52f` |
+| 2026-12-19 | Space Swine Sums | Dad | Exploration: bigger worlds (radius 62), monsters spread on plateaus, jumping (Space/button) + platforms/walls, key piece per regular monster (HUD 🔑) unlocks boss door, Math Rocks block wall gaps/paths and blow up with one correct answer, spawn next to rocket, crew far away for a hard rescue walk back. Commit `d306159` |
 
 ## Ideas parking lot
 

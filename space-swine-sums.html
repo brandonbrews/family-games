@@ -80,7 +80,7 @@
 <button id="jumpBtn" style="font-size:22px;padding:14px 30px;">⬆️ Jump (Space)</button>
 <button id="start">▶ Start mission</button>
 <p class="hint">
-  Explore: WASD/arrows or drag to fly to a space monster. Beat both to unlock the boss door!
+  Explore: WASD/arrows to find the monsters, SPACE or the Jump button to jump onto platforms. Blast Math Rocks with a correct answer, beat both monsters for the key pieces, then unlock the boss door!
   Battle: A/D or ←/→ to steer, SPACE to shoot an answer orb, or tap an orb.
   Rescue: fly to the crew member, then to the rocket.
   Wrong answers teach — they never cost a life.
@@ -1095,6 +1095,7 @@ function finishLaunch(){
   $("clearOverlay").style.display="flex";
   $("start").textContent="▶ Start mission";
   setObjective("🏆 Mission complete!");
+  $("msg").textContent="🎉 "+rescuedCrew.name+" is safe aboard the rocket!";
   hud();
 }
 /* ---------- Start / preview ---------- */
