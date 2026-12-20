@@ -122,10 +122,14 @@ const SETTINGS = {
   shipSpeed: 19,        // steering speed during battle
   rescueSpeed: 16,      // flying speed during the rescue
   boltSpeed: 58,        // laser bolt speed
-  worldRadius: 62,      // bigger worlds to explore
+  worldRadius: 84,      // bigger worlds to explore
   jumpPower: 13.5,      // how high the pig jumps
   gravity: 30,          // how fast the pig falls back down
-  keyPiecesNeeded: 2    // one key piece per regular monster
+  keyPiecesNeeded: 2,   // one key piece per regular monster
+  // Seconds to get the rescued crew member back to the rocket, by world.
+  // Run out of time and the world restarts!
+  rescueSecondsAsa:    [90,85,80,75,70,65,60],
+  rescueSecondsBowden: [120,110,100,90]
 };
 function difficulty(){
   const i=stageIndex(), bowden=$("player").value==="Bowden";
@@ -136,6 +140,8 @@ function difficulty(){
     bossHealth:SETTINGS.bossHealth,
     orbCount:orbs[Math.min(i,orbs.length-1)],
     // Wrong answers get closer to the right one in later worlds
+    rescueSeconds:(bowden?SETTINGS.rescueSecondsBowden:SETTINGS.rescueSecondsAsa)[
+      Math.min(i,(bowden?SETTINGS.rescueSecondsBowden:SETTINGS.rescueSecondsAsa).length-1)],
     wrongOffsets:i===0?[10,-10,5,-5,2,-2,20,-20]
       :i===1?[5,-5,10,-10,2,-2,3,-3]
       :i<=3?[2,-2,5,-5,1,-1,10,-10]
@@ -249,6 +255,7 @@ let rocket = null, rocketFlame = null, rocketLabel = null;
 let crewMember = null, crewBeacon = null, targetArrow = null;
 let bossDoor=null, doorPanel=null, doorLabel=null, doorOpen=false;
 let keyPieces=0, jumpVy=0, platforms=[], mathRocks=[];
+let rescueDeadline=0, rescueWarned=false;
 let colliders = [];
 let orbs = [], monsters = [], bolts = [], particles = [], beams = [];
 let phase = "idle";   // idle | approach | engage | battle | monsterDefeated | rescueCrew | rescueRocket | launch | clear
@@ -261,7 +268,7 @@ let launchStart=0, launchCountdownShown=-1;
 let keys={}, dragTarget=null, pointerDownAt=null;
 const shipPos = new THREE.Vector3(0,2.6,14);
 let shipHeading = 0;
-const CREW_POS = new THREE.Vector3(-38,0,20);
+const CREW_POS = new THREE.Vector3(-56,0,38);
 const ROCKET_POS = new THREE.Vector3(15,0,-19);
 
 function material(color,opts={}){
@@ -371,10 +378,10 @@ function buildWorld(){
   colliders=[]; orbs=[]; monsters=[]; bolts=[]; particles=[]; beams=[]; currentMonster=null;
   crewMember=null; crewBeacon=null; targetArrow=null;
   bossDoor=null; doorPanel=null; doorLabel=null; doorOpen=false;
-  keyPieces=0; jumpVy=0; platforms=[]; mathRocks=[];
+  keyPieces=0; jumpVy=0; platforms=[]; mathRocks=[]; rescueDeadline=0; rescueWarned=false;
   const def=worldDef();
   scene.background=new THREE.Color(def.sky);
-  scene.fog=new THREE.Fog(def.fog,85,210);
+  scene.fog=new THREE.Fog(def.fog,110,280);
 
   const ground=mesh(worldGroup,new THREE.CircleGeometry(SETTINGS.worldRadius,64),def.ground,0,0,0,{noShadow:true});
   ground.rotation.x=-Math.PI/2;
@@ -498,8 +505,9 @@ function platformHeightAt(x,z){
 }
 function buildPlatformsAndRocks(def){
   // Raised plateaus and stepping stones: jump to reach the monsters
-  const plats=[[-36,-20,10,3],[36,-30,10,3.6],[0,-46,12,2.2],
-               [-24,-12,4.5,1.6],[24,-20,4.5,1.8],[-14,8,5,1.5],[8,-2,5,1.7],[-38,20,8,2]];
+  const plats=[[-52,-34,11,3.4],[52,-44,11,4],[0,-64,13,2.4],
+               [-36,-20,5,1.8],[36,-28,5,2],[-20,12,5.5,1.6],[10,-4,5.5,1.8],[-56,38,9,2.2],
+               [-62,4,6,2.4],[62,-8,6,2.6],[28,34,6,2]];
   plats.forEach(([x,z,r,h])=>{
     const disc=mesh(worldGroup,new THREE.CylinderGeometry(r,r+1.2,h,28),
       def.accent,x,h/2,z,{roughness:.95});
@@ -507,16 +515,16 @@ function buildPlatformsAndRocks(def){
     platforms.push({x,z,r,h});
   });
   // Rock walls with gaps blocked by math rocks
-  const walls=[{z:-12,gap:-18},{z:10,gap:22}];
+  const walls=[{z:-18,gap:-26},{z:14,gap:30},{z:-46,gap:18}];
   walls.forEach(w=>{
-    for(let x=-52;x<=52;x+=4){
+    for(let x=-76;x<=76;x+=4){
       if(Math.abs(x-w.gap)<5)continue;
       mesh(worldGroup,new THREE.BoxGeometry(4.1,4.6,2.2),0x6c757d,x,2.3,w.z);
       colliders.push({x,z:w.z,r:2.1});
     }
     buildMathRock(w.gap,w.z);
   });
-  buildMathRock(0,-30); // guards the approach to the boss door
+  buildMathRock(0,-48); // guards the approach to the boss door
 }
 function buildMathRock(x,z){
   const group=new THREE.Group();
@@ -611,7 +619,7 @@ function monsterEye(parent,x,y,z,r=0.42){
   mesh(parent,new THREE.SphereGeometry(r*.48,14,10),0x16161d,x,y,z+r*.78,{noShadow:true});
 }
 function buildMonsters(){
-  const positions=[[-36,-20],[36,-30],[0,-46]]; // spread out: harder to find
+  const positions=[[-52,-34],[52,-44],[0,-64]]; // spread far out: harder to find
   const palette=MONSTER_PALETTES[Math.min(stageIndex(),MONSTER_PALETTES.length-1)];
   positions.forEach(([x,z],i)=>{
     const group=new THREE.Group();
@@ -696,7 +704,7 @@ function buildMonsters(){
 }
 function buildBossDoor(){
   bossDoor=new THREE.Group();
-  bossDoor.position.set(0,platformHeightAt(0,-38.5),-38.5);
+  bossDoor.position.set(0,platformHeightAt(0,-55.5),-55.5);
   worldGroup.add(bossDoor);
   [-5.2,5.2].forEach(x=>{
     mesh(bossDoor,new THREE.BoxGeometry(1.7,11,1.7),0x6c757d,x,5.5,0);
@@ -714,7 +722,7 @@ function buildBossDoor(){
   doorLabel=labelSprite("🔒 BOSS DOOR",9.5);
   doorLabel.position.set(0,14.2,0);
   bossDoor.add(doorLabel);
-  colliders.push({x:0,z:-38.5,r:4.6,door:true});
+  colliders.push({x:0,z:-55.5,r:4.6,door:true});
 }
 function unlockBossDoor(){
   if(doorOpen)return;
@@ -724,7 +732,7 @@ function unlockBossDoor(){
   doorLabel=labelSprite("🔓 BOSS DOOR OPEN!",10.5);
   doorLabel.position.set(0,14.2,0);
   bossDoor.add(doorLabel);
-  explode(new THREE.Vector3(0,6,-38.5),true,0xffd93d);
+  explode(new THREE.Vector3(0,6,-55.5),true,0xffd93d);
   beep(523,150); setTimeout(()=>beep(659,150),140);
   setTimeout(()=>beep(784,150),280); setTimeout(()=>beep(1046,320),420);
 }
@@ -1060,9 +1068,11 @@ function startRescue(){
 }
 function crewPickedUp(){
   phase="rescueRocket";
+  rescueDeadline=performance.now()+difficulty().rescueSeconds*1000;
+  rescueWarned=false;
   setTargetBeacon(ROCKET_POS,0x70d6ff);
   $("problem").textContent="🚀 To the rocket!";
-  $("msg").textContent="Got "+rescuedCrew.name+"! Now fly to the rocket on its pad.";
+  $("msg").textContent="Got "+rescuedCrew.name+"! ⏰ Get to the rocket in "+difficulty().rescueSeconds+" seconds or the world restarts!";
   setObjective("🚀 Take "+rescuedCrew.name+" to the rocket!");
   explode(crewMember.position.clone().add(new THREE.Vector3(0,3,0)),true,0xffd93d);
   beep(988,180);
@@ -1390,9 +1400,26 @@ function animate(now){
     }
     const target=phase==="rescueCrew"?CREW_POS:ROCKET_POS;
     const dist=Math.hypot(shipPos.x-target.x,shipPos.z-target.z);
-    if(phase==="rescueCrew"||phase==="rescueRocket")setObjective(phase==="rescueCrew"
-      ? "🛟 Rescue "+rescuedCrew.name+"! Distance: "+Math.max(0,Math.round(dist-3))+"m"
-      : "🚀 Take "+rescuedCrew.name+" to the rocket! Distance: "+Math.max(0,Math.round(dist-5))+"m");
+    if(phase==="rescueCrew"||phase==="rescueRocket"){
+      const secsLeft=Math.max(0,Math.ceil((rescueDeadline-performance.now())/1000));
+      setObjective(phase==="rescueCrew"
+        ? "🛟 Rescue "+rescuedCrew.name+"! Distance: "+Math.max(0,Math.round(dist-3))+"m"
+        : "🚀 Take "+rescuedCrew.name+" to the rocket! Distance: "+
+          Math.max(0,Math.round(dist-5))+"m · ⏰ "+secsLeft+"s");
+      if(phase==="rescueRocket"&&rescueDeadline){
+        if(secsLeft<=15&&!rescueWarned){ rescueWarned=true; beep(1180,220); }
+        if(performance.now()>=rescueDeadline){
+          const lost=rescuedCrew.name;
+          start();
+          $("problem").textContent="⏰ Time's up!";
+          $("msg").textContent="Oh no, you ran out of time and lost "+lost+
+            "! The world restarts — beat the monsters and try the rescue again.";
+          setObjective("👾 Explore! Find both monsters to get the key again.");
+          beep(220,420);
+          return;
+        }
+      }
+    }
     if(phase==="rescueCrew"&&crewMember){
       crewMember.position.y=Math.abs(Math.sin(elapsed*4))*.45;
       crewMember.rotation.y=Math.atan2(shipPos.x-CREW_POS.x,shipPos.z-CREW_POS.z);

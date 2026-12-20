@@ -62,6 +62,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | 2026-12-19 | Space Swine Sums | Asa + Dad | Turn pig to face targets; replace asteroids with stationary space monsters you approach; bigger answer numbers; each monster battle is 4 questions (hearts drain), beat 3 monsters per stage (12 correct) then rescue flow. Asa liked rescuing Pip and blasting off |
 | 2026-12-19 | Space Swine Sums | Dad | Boss door + difficulty ramp: 2 regular monsters unlock a locked boss door, crowned boss (8 hearts, bigger) must be beaten before rescue/rocket. World 1 super easy; later worlds: regular hearts Asa 4,4,5,5,6,6,7 / Bowden 3,3,4,4, answer orbs Asa 4,4,5,5,5,6,6 / Bowden 3,3,4,4, wrong answers get closer. Knobs in SETTINGS. Commit `d3be52f` |
 | 2026-12-19 | Space Swine Sums | Dad | Exploration: bigger worlds (radius 62), monsters spread on plateaus, jumping (Space/button) + platforms/walls, key piece per regular monster (HUD 🔑) unlocks boss door, Math Rocks block wall gaps/paths and blow up with one correct answer, spawn next to rocket, crew far away for a hard rescue walk back. Commit `d306159` |
+| 2026-12-19 | Space Swine Sums | Dad | Even bigger worlds (radius 84), monsters/boss/crew spread farther, extra wall + Math Rock. Rescue timer: after pickup, get crew to rocket before time runs out (Asa 90→60s by world, Bowden 120→90s, SETTINGS knobs) or lose them and the world restarts. Countdown in objective, warning beep at 15s |
 
 ## Ideas parking lot
 
