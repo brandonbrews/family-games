@@ -17,7 +17,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Space Swine Sums | Space 🐷 | Multiplication fluency, division, missing-number; Bowden add/sub track | Grammar→Logic | 🧪 Playtesting | `space-swine-sums.html` (3D Three.js rebuild Dec 19: 7 worlds, rescue crew member then fly to rocket and launch; plan: `SPACE-PIG-PLAN.md`) |
 | Animal Trivia | Safari 🌍 | Animals by continent + dinosaurs; pick or fill-in-the-blank | Grammar | 🧪 Playtesting | `animal-trivia.html` |
 | Present Dropper | Christmas 🎅 | Addition/subtraction; two presents, one equation | Grammar | 🧪 Playtesting | `present-dropper.html` |
-| 3D Worlds Tour | Six environments 🌍 | Three.js exploration: village, maze, space, island, voxel blocks, racing | Grammar→Logic | 🧪 Playtesting | `threejs-worlds.html` |
+| Game Worlds & Formats Tour | Six 3D environments + 10 format demos 🌍 | Three.js exploration plus top-down, isometric, grid puzzle, physics, drawing/music, story, point-and-click, typing, dice, kaleidoscope | Grammar→Logic | 🧪 Playtesting | `threejs-worlds.html` |
 | World Capitals | Explorer/passport 🌍 | Countries & capitals by continent | Grammar | 💡 Idea | — |
 | Flag Detective | Detective 🔍 | Identify countries by flag | Grammar | 💡 Idea | — |
 | Landmark Treasure Hunt | Treasure map 🗺️ | Rivers, mountains, landmarks | Grammar | 💡 Idea | — |
