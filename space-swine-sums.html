@@ -520,7 +520,7 @@ function buildPlatformsAndRocks(def){
     for(let x=-76;x<=76;x+=4){
       if(Math.abs(x-w.gap)<5)continue;
       mesh(worldGroup,new THREE.BoxGeometry(4.1,4.6,2.2),0x6c757d,x,2.3,w.z);
-      colliders.push({x,z:w.z,r:2.1});
+      colliders.push({x,z:w.z,r:2.1,h:5}); // jumpable wall
     }
     buildMathRock(w.gap,w.z);
   });
@@ -1373,6 +1373,7 @@ function animate(now){
     const flat=Math.hypot(shipPos.x,shipPos.z),maxR=SETTINGS.worldRadius-5;
     if(flat>maxR){ shipPos.x*=maxR/flat; shipPos.z*=maxR/flat; }
     colliders.forEach(c=>{
+      if(c.h&&shipPos.y>c.h)return; // jumped over it!
       const dx=shipPos.x-c.x,dz=shipPos.z-c.z,d=Math.hypot(dx,dz),min=c.r+1.15;
       if(d>0&&d<min){ shipPos.x=c.x+dx/d*min; shipPos.z=c.z+dz/d*min; }
     });
