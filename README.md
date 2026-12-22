@@ -13,6 +13,7 @@ siloed on each Chromebook.
 | `template-game.html` | The next step when they're curious about code: the same game with a SETTINGS block at the top of the script. Change only the numbers and words between quotes; leave the punctuation alone. |
 | `star-catcher.html` | The game from earlier this month, included as a second example to remix. |
 | `capital-quest.html` | Road-trip fact game: name state capitals, collect all 50 stamps. Pick-from-4 mode (West-only filter for Bowden) or type-the-answer mode (Asa); missed states come back sooner, stamps save on that Chromebook. |
+| `kid-games/` | **Games We Invented**, the public page of games the boys design in the Game Maker, a private page you open in Claude. To publish one, add its HTML file here and an entry at the top of `games.json`. |
 | `GAMES.md` | **The ledger** — master list of every game: theme, learning goal, status, bugs, playtest notes, ideas, decisions. Update it in the same session whenever a game changes. |
 | `IDEAS.md` | Graded game ideas (first game → stretch goals) plus designer tips for talking to an AI. |
 | `SPACE-PIG-PLAN.md` | The plan for the flagship math game to build together over break. |

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>✨ Games We Invented</title>
+<style>
+  body {
+    margin: 0; padding: 24px 16px 48px;
+    background: #10142b; color: #fff;
+    font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+    text-align: center;
+  }
+  h1 { font-size: 40px; margin: 8px 0 4px; }
+  p.sub { opacity: 0.8; margin: 0 0 28px; }
+  a { color: #ffd93d; }
+  #games {
+    display: flex; flex-wrap: wrap; gap: 18px;
+    justify-content: center; max-width: 900px; margin: 0 auto 36px;
+  }
+  .card {
+    width: 240px; box-sizing: border-box; padding: 22px 16px; border-radius: 16px;
+    background: #1b2150; border: 3px solid #5ee6a8;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .card a { color: #fff; text-decoration: none; flex: 1; }
+  .card a:hover .name { text-decoration: underline; }
+  .big { font-size: 56px; display: block; margin-bottom: 8px; }
+  .name { font-size: 22px; font-weight: bold; display: block; overflow-wrap: anywhere; }
+  .by { color: #5ee6a8; }
+  .desc { font-size: 15px; opacity: 0.85; display: block; margin-top: 6px; }
+  .card button {
+    font: inherit; font-size: 15px; cursor: pointer; margin-top: 8px; padding: 6px;
+    background: none; color: #ffd93d; border: 2px solid #ffd93d; border-radius: 999px;
+  }
+</style>
+</head>
+<body>
+
+<h1>✨ Games We Invented</h1>
+<p class="sub">We thought them up, tested them and made them better. Click one to play!</p>
+<div id="games"></div>
+<a href="../">← Back to the arcade</a>
+
+<script>
+// The cards come from games.json, so there's nothing to edit here for a new game.
+const games = document.getElementById("games");
+const add = (parent, tag, className, text) => {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+};
+
+async function share(button, title, url) {
+  try {
+    if (navigator.share) return await navigator.share({ title, url });
+    await navigator.clipboard.writeText(url);
+    button.textContent = "Link copied!";
+  } catch { /* they closed the share menu */ }
+}
+
+fetch("games.json", { cache: "no-cache" })
+  .then((r) => r.json())
+  .then((list) => {
+    if (!list.length) add(games, "p", "", "No games here yet. The first one is on its way!");
+    for (const g of list) {
+      const card = add(games, "div", "card", "");
+      const link = add(card, "a", "", "");
+      link.href = `${encodeURIComponent(g.slug)}.html`;
+      add(link, "span", "big", g.emoji);
+      add(link, "span", "name", g.title);
+      add(link, "span", "by", `by ${g.by}`);
+      add(link, "span", "desc", g.about);
+      const button = add(card, "button", "", "Share with a friend");
+      button.onclick = () => share(button, g.title, link.href);
+    }
+  })
+  .catch(() => add(games, "p", "", "The games didn't load. Try refreshing the page."));
+</script>
+</body>
+</html>
