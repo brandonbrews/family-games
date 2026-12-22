@@ -13,7 +13,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Star Collector: Tweak Panel | Space | Design choices, cause & effect | Grammar | 🧪 Playtesting | `tweak-game.html` |
 | Star Collector 3D: Fighter Jet | Big 3D zone ✈️ | Fly, collect stars/keys, dodge chasers, cannon-blast enemies; Tweak Panel | Grammar | 🧪 Playtesting | `star-jet-3d.html` |
 | Star Collector (template) | Space | Editing SETTINGS code | Grammar | ✅ Done | `template-game.html` |
-| Star Catcher | Space | Remix example | Grammar | ✅ Done | `star-catcher.html` |
+| Star Catcher | Space | Catch falling/gold stars, dodge meteors; blue clock-stars earn Slow-Mo charges (Space/button, -20 pts, 5s) | Grammar | ✅ Done | `star-catcher.html` |
 | Capital Quest | Road trip 🚗 | US state capitals | Grammar | 🧪 Playtesting | `capital-quest.html` |
 | Space Swine Sums | Space 🐷 | Multiplication fluency, division, missing-number; Bowden add/sub track | Grammar→Logic | 🧪 Playtesting | `space-swine-sums.html` (3D Three.js rebuild Dec 19: 7 worlds, rescue crew member then fly to rocket and launch; plan: `SPACE-PIG-PLAN.md`) |
 | Animal Trivia | Safari 🌍 | Animals by continent + dinosaurs; pick or fill-in-the-blank | Grammar | 🧪 Playtesting | `animal-trivia.html` |

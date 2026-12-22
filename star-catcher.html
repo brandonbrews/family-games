@@ -45,14 +45,16 @@
   <h1>&#11088; Star Catcher &#11088;</h1>
   <p class="sub">Catch the falling stars. Dodge the meteors. How many can you grab?</p>
   <div id="wrap"><canvas id="game" width="480" height="600"></canvas></div>
-  <div id="hud"><span>Score: <b id="score">0</b></span><span>Best: <b id="best">0</b></span><span>Lives: <b id="lives">&#10084;&#65038;&#10084;&#65038;&#10084;&#65038;</b></span></div>
+  <div id="hud"><span>Score: <b id="score">0</b></span><span>Best: <b id="best">0</b></span><span>Lives: <b id="lives">&#10084;&#65038;&#10084;&#65038;&#10084;&#65038;</b></span><span>🐌 Slow: <b id="slowCharges">1</b></span></div>
+  <div id="msg" aria-live="polite" style="min-height:24px;color:#7bf1ff;font-weight:bold;margin-top:4px;text-align:center"></div>
   <div id="touch">
     <button id="left" aria-label="Move left">&#11013;</button>
+    <button id="slowBtn" aria-label="Slow down time" style="font-size:19px">🐌 Slow<br><small>-20 pts</small></button>
     <button id="right" aria-label="Move right">&#10145;</button>
   </div>
   <p id="help">
     <b>Move:</b> &larr; &rarr; or A / D &nbsp;&bull;&nbsp; <b>Pause:</b> P &nbsp;&bull;&nbsp; <b>Restart:</b> R &nbsp;&bull;&nbsp; <b>Sound:</b> M<br>
-    Gold stars are worth 50! Every 10 stars the game gets faster. Touch buttons work too.
+    Gold stars are worth 50! Catch a blue 🐌 clock-star to earn a Slow-Down charge. Press <b>SPACE</b>, <b>S</b>, or the 🐌 button to slow falling things for 5 seconds — it costs 20 points each use. Every 10 stars the game gets faster.
   </p>
 <script>
 (function () {
@@ -62,12 +64,16 @@
   var scoreEl = document.getElementById("score");
   var bestEl = document.getElementById("best");
   var livesEl = document.getElementById("lives");
+  var slowEl = document.getElementById("slowCharges");
+  var msgEl = document.getElementById("msg");
 
   var W = canvas.width, H = canvas.height;
   var GROUND = H - 26;
 
   var state = "menu"; // menu | playing | paused | over
   var score = 0, lives = 3, caught = 0, level = 1;
+  var slowCharges = 1, slowUntil = 0; // start with 1, earn more from blue clock-stars
+  var SLOW_COST = 20, SLOW_SECONDS = 5, SLOW_FACTOR = 0.35, MAX_SLOW = 3;
   var best = 0;
   try { best = parseInt(localStorage.getItem("starCatcherBest") || "0", 10) || 0; } catch (e) { best = 0; }
   bestEl.textContent = best;
@@ -98,7 +104,7 @@
   }
 
   function reset() {
-    score = 0; lives = 3; caught = 0; level = 1;
+    score = 0; lives = 3; caught = 0; level = 1; slowCharges = 1; slowUntil = 0; msgEl.textContent = "";
     items = []; spawnTimer = 0;
     player.x = W / 2;
     updateHud();
@@ -110,6 +116,7 @@
     var hearts = "";
     for (var i = 0; i < 3; i++) hearts += (i < lives) ? "\u2764\uFE0F" : "\uD83D\uDDA4";
     livesEl.textContent = hearts;
+    slowEl.textContent = slowCharges + (performance.now() < slowUntil ? " (ON!)" : "");
   }
 
   function spawn() {
@@ -117,6 +124,7 @@
     var kind = "star";
     if (r < 0.22) kind = "meteor";
     else if (r < 0.30) kind = "gold";
+    else if (r < 0.37) kind = "slowstar"; // blue clock-star: earns a Slow-Down charge
     items.push({
       kind: kind,
       x: 30 + Math.random() * (W - 60),
@@ -185,6 +193,11 @@
       var it = items[j];
       if (it.kind === "star") drawStar(it.x, it.y, it.r, it.rot, "#ffd94d");
       else if (it.kind === "gold") drawStar(it.x, it.y, it.r + 3, it.rot, "#ffae00");
+      else if (it.kind === "slowstar") {
+        drawStar(it.x, it.y, it.r + 4, it.rot, "#37c8ff");
+        ctx.font = "20px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("🐌", it.x, it.y);
+      }
       else drawMeteor(it.x, it.y, it.r, it.rot);
     }
 
@@ -199,6 +212,12 @@
     ctx.fillStyle = "#8c3b2e";
     ctx.fillRect(player.x - player.w / 2, player.y - player.h / 2 - 4, player.w, 4);
 
+    if (state === "playing" && performance.now() < slowUntil) {
+      ctx.fillStyle = "rgba(55,200,255,0.16)"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#7bf1ff"; ctx.font = "bold 24px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("🐌 SLOW-MO! " + Math.ceil((slowUntil - performance.now()) / 1000) + "s", W / 2, 34);
+    }
     // overlays
     ctx.textAlign = "center";
     if (state === "menu") {
@@ -209,6 +228,8 @@
       ctx.fillStyle = "#fff"; ctx.font = "19px Trebuchet MS, sans-serif";
       ctx.fillText("Catch stars, dodge meteors!", W / 2, H / 2 - 20);
       ctx.fillText("Gold stars = 50 points", W / 2, H / 2 + 8);
+      ctx.fillStyle = "#7bf1ff"; ctx.font = "17px Trebuchet MS, sans-serif";
+      ctx.fillText("Blue 🐌 stars earn Slow-Down (SPACE, -20 pts)", W / 2, H / 2 + 32);
       ctx.fillStyle = "#aab4e6"; ctx.font = "17px Trebuchet MS, sans-serif";
       ctx.fillText("Press SPACE or tap to start", W / 2, H / 2 + 52);
     } else if (state === "paused") {
@@ -244,16 +265,17 @@
       if (player.x < player.w / 2) player.x = player.w / 2;
       if (player.x > W - player.w / 2) player.x = W - player.w / 2;
 
-      spawnTimer -= dt;
+      var slowFactor = (now < slowUntil) ? SLOW_FACTOR : 1;
+      spawnTimer -= dt * slowFactor;
       if (spawnTimer <= 0) {
         spawn();
         spawnTimer = Math.max(0.35, 0.85 - level * 0.05);
       }
       for (var i = items.length - 1; i >= 0; i--) {
         var it = items[i];
-        it.y += it.vy * dt;
-        it.x += it.vx * dt;
-        it.rot += it.vr * dt;
+        it.y += it.vy * dt * slowFactor;
+        it.x += it.vx * dt * slowFactor;
+        it.rot += it.vr * dt * slowFactor;
         // caught?
         if (it.y + it.r >= player.y - player.h / 2 && it.y - it.r <= player.y + player.h / 2 &&
             Math.abs(it.x - player.x) < player.w / 2 + it.r * 0.5) {
@@ -269,6 +291,16 @@
               }
               updateHud();
             }
+          } else if (it.kind === "slowstar") {
+            if (slowCharges < MAX_SLOW) {
+              slowCharges += 1;
+              msgEl.textContent = "🐌 Slow-Down charge earned! You have " + slowCharges + ". Press SPACE to use (-20 pts).";
+            } else {
+              score += 25;
+              msgEl.textContent = "🐌 Slow-Down full! +25 points instead.";
+            }
+            beep(520, 0.18, "sine"); setTimeout(function(){beep(780,0.18,"sine");},110);
+            updateHud();
           } else {
             var pts = (it.kind === "gold") ? 50 : 10;
             score += pts;
@@ -287,6 +319,18 @@
     requestAnimationFrame(loop);
   }
 
+  function activateSlow() {
+    if (state !== "playing") return;
+    var now = performance.now();
+    if (now < slowUntil) { msgEl.textContent = "🐌 Slow-Mo is already on!"; return; }
+    if (slowCharges <= 0) { msgEl.textContent = "🐌 No Slow-Down charges! Catch a blue clock-star."; beep(220,0.15,"square"); return; }
+    if (score < SLOW_COST) { msgEl.textContent = "🐌 Slow-Down costs " + SLOW_COST + " points — catch more stars first!"; beep(220,0.15,"square"); return; }
+    slowCharges -= 1; score -= SLOW_COST; slowUntil = now + SLOW_SECONDS * 1000;
+    msgEl.textContent = "🐌 SLOW-MO! Falling things slowed for " + SLOW_SECONDS + " seconds (-" + SLOW_COST + " pts).";
+    beep(900,0.25,"sine"); setTimeout(function(){beep(500,0.3,"sine");},140);
+    updateHud();
+  }
+
   function startGame() {
     reset();
     state = "playing";
@@ -297,6 +341,9 @@
     keys[e.key] = true;
     if (e.key === " " || e.key === "Enter") {
       if (state === "menu" || state === "over") startGame();
+      else if (e.key === " ") activateSlow();
+    } else if (e.key === "s" || e.key === "S") {
+      activateSlow();
     } else if (e.key === "p" || e.key === "P") {
       if (state === "playing") state = "paused";
       else if (state === "paused") state = "playing";
@@ -324,6 +371,7 @@
   }
   bindHold("left", -1);
   bindHold("right", 1);
+  document.getElementById("slowBtn").addEventListener("pointerdown", function(e){ e.preventDefault(); activateSlow(); });
 
   updateHud();
   requestAnimationFrame(loop);
