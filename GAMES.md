@@ -27,7 +27,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Timeline Order | — | Put history events in order, defend why | Logic | 💡 Idea | — |
 
 Games the boys make in the Game Maker are listed on [Games We Invented](kid-games/index.html)
-and in `kid-games/games.json`, which the Game Maker updates by itself.
+and in `kid-games/games.json`. Claude adds one when Dad says to publish it.
 
 ## Design principles (apply to every game)
 
@@ -88,4 +88,4 @@ and in `kid-games/games.json`, which the Game Maker updates by itself.
 | 2026-12-16 | This ledger lives in the repo as `GAMES.md` | Travels with the code; kids and AI can both update it |
 | 2026-12-16 | Repo live: `brandonbrews/family-games`, https://brandonbrews.github.io/family-games/ | Verified live Dec 16; bookmark on both Chromebooks |
 | 2026-12-18 | Muse publishes game files directly to the repo, Dad approves each write | No more uploading files from Dad's phone |
-| 2026-12-22 | Game Maker: the boys speak ideas, an AI builds, Dad approves before anything goes public | Boys can build without their own AI account; keys, costs and publishing stay with Dad |
+| 2026-12-22 | Game Maker is a private page Dad opens in Claude and runs with the boys; Dad says when a game goes public | No API key or separate bill, and we build together |
