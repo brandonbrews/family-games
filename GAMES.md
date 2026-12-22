@@ -11,6 +11,7 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Game | Theme | Learning goal | Stage | Status | File |
 |---|---|---|---|---|---|
 | Star Collector: Tweak Panel | Space | Design choices, cause & effect | Grammar | 🧪 Playtesting | `tweak-game.html` |
+| Star Collector 3D: Fighter Jet | Big 3D zone ✈️ | Fly, collect stars/keys, dodge chasers, cannon-blast enemies; Tweak Panel | Grammar | 🧪 Playtesting | `star-jet-3d.html` |
 | Star Collector (template) | Space | Editing SETTINGS code | Grammar | ✅ Done | `template-game.html` |
 | Star Catcher | Space | Remix example | Grammar | ✅ Done | `star-catcher.html` |
 | Capital Quest | Road trip 🚗 | US state capitals | Grammar | 🧪 Playtesting | `capital-quest.html` |

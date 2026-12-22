@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>⭐ Star Collector 3D: Fighter Jet</title>
+<style>
+body{margin:0;background:#10142b;color:#fff;font-family:"Comic Sans MS","Chalkboard SE",system-ui,sans-serif;text-align:center;overflow-x:hidden}
+h1{margin:10px 0 2px;font-size:30px}.sub{opacity:.9;margin:0 12px 8px}
+a.back{display:inline-block;margin:10px 0 0;color:#ffd93d;font-weight:bold;text-decoration:none}
+#hud{font-size:19px;margin:6px}#hud span{margin:0 12px}
+#stageWrap{max-width:980px;margin:8px auto;padding:0 10px}
+#stage{position:relative;height:540px;border:4px solid #ffd93d;border-radius:16px;overflow:hidden;background:#87ceeb}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#1b2150;font-size:22px;z-index:3}
+#msg{min-height:30px;font-size:20px;font-weight:bold;color:#ffd93d;margin-top:8px}
+button{font-size:18px;padding:10px 22px;margin:5px;border:3px solid #ffd93d;border-radius:999px;cursor:pointer;background:#ffd93d;color:#10142b;font-weight:bold;font-family:inherit}
+.hint{opacity:.85;font-size:15px;line-height:1.5;margin:6px 12px}
+#tweak{max-width:680px;margin:14px auto 30px;background:#1b2150;border:3px dashed #ffd93d;border-radius:12px;padding:12px 16px;text-align:left}
+#tweak h2{margin:4px 0 10px;font-size:20px;text-align:center}
+#tweak .row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:16px}
+#tweak label{flex:0 0 190px}#tweak input[type=range]{flex:1}
+#tweak select,#tweak input[type=text]{font-size:18px;border-radius:8px;padding:4px 8px}
+#tweak .val{flex:0 0 48px;text-align:right;font-weight:bold}
+#tweak .btns{text-align:center;margin-top:12px}
+@media(max-width:640px){#stage{height:460px}#tweak label{flex-basis:145px}}
+</style></head><body>
+<a class="back" href="index.html">← Back to the Arcade</a>
+<h1 id="title">⭐ Star Collector 3D: Fighter Jet ✈️</h1>
+<p class="sub">Fly the big zone, collect stars and golden keys, dodge the chasers — and blast them with your cannons!</p>
+<div id="hud"><span>Score: <b id="score">0</b></span><span>Lives: <b id="lives">❤️❤️❤️</b></span><span>⭐ <b id="starsGot">0</b></span><span>🔑 <b id="keysGot">0</b></span><span>💥 Blasted: <b id="blasted">0</b></span><span>Best: <b id="best">0</b></span></div>
+<div id="stageWrap"><div id="stage"><div id="loading">Loading the 3D sky… ✈️</div></div></div>
+<div id="msg">Press Start, pilot!</div>
+<button id="startBtn">▶ Start</button><button id="fireBtn">💥 Fire cannons (Space)</button>
+<p class="hint"><b>Fly:</b> WASD or arrow keys &nbsp;•&nbsp; <b>Up/Down:</b> E / Q &nbsp;•&nbsp; <b>Fire:</b> Space or click the sky &nbsp;•&nbsp; <b>Drag:</b> look around, scroll to zoom &nbsp;•&nbsp; P = pause, M = mute</p>
+
+<div id="tweak">
+<h2>🎛️ Tweak Panel — no code needed!</h2>
+<div class="row"><label>Game name</label><input type="text" id="t-title" style="flex:1"></div>
+<div class="row"><label>Collect</label><select id="t-collect"></select><label style="flex:0 0 auto">Enemy</label><select id="t-enemy"></select></div>
+<div class="row"><label>Jet speed</label><input type="range" id="t-pspeed" min="8" max="34" step="1"><span class="val" id="v-pspeed"></span></div>
+<div class="row"><label>Enemy speed</label><input type="range" id="t-espeed" min="2" max="16" step="0.5"><span class="val" id="v-espeed"></span></div>
+<div class="row"><label>How many enemies</label><input type="range" id="t-ecount" min="0" max="12" step="1"><span class="val" id="v-ecount"></span></div>
+<div class="row"><label>Lives</label><input type="range" id="t-lives" min="1" max="9" step="1"><span class="val" id="v-lives"></span></div>
+<div class="row"><label>Points per star</label><input type="range" id="t-points" min="1" max="100" step="1"><span class="val" id="v-points"></span></div>
+<div class="row"><label>Zone size</label><input type="range" id="t-zone" min="45" max="130" step="5"><span class="val" id="v-zone"></span></div>
+<div class="row"><label>Cannon power</label><input type="range" id="t-cannon" min="1" max="5" step="1"><span class="val" id="v-cannon"></span></div>
+<div class="btns"><button id="t-apply">▶ Apply &amp; Play</button><button id="t-copy">📋 Copy my settings</button><button id="t-reset">↩️ Back to normal</button></div>
+<p class="hint" style="text-align:center">Move the sliders, press Apply &amp; Play. When you love it, press Copy and paste it to Dad or the AI to save forever.</p>
+</div>
+
+<script>
+window.__jetTimer=setTimeout(function(){if(!window.__jetReady){
+document.getElementById("loading").textContent="The 3D library could not load. This game needs an internet connection the first time it opens.";}},9000);
+</script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+/* ============================================================
+   ⭐ SETTINGS — CHANGE THESE FIRST! ⭐
+   Or use the Tweak Panel below the game. No code needed!
+   ============================================================ */
+const SETTINGS={
+ gameTitle:"⭐ Star Collector 3D: Fighter Jet ✈️",
+ collectEmoji:"⭐",       // label for what you collect
+ enemyEmoji:"🛸",         // label for the chasers
+ jetSpeed:20,             // bigger = faster jet
+ enemySpeed:7,            // bigger = faster chasers
+ enemyCount:4,            // how many chasers hunt you
+ lives:3,
+ starPoints:10,
+ keyPoints:50,            // golden keys are worth more!
+ zoneRadius:85,           // how big the flying zone is
+ cannonPower:2,           // cannon shots to blast an enemy (1-5)
+ starsInZone:14,          // stars floating in the zone at once
+};
+const DEFAULTS=JSON.parse(JSON.stringify(SETTINGS));
+try{const saved=JSON.parse(localStorage.getItem("starJetSettings")||"null");
+ if(saved)Object.assign(SETTINGS,saved);}catch(e){}
+const $=id=>document.getElementById(id);
+$("title").textContent=SETTINGS.gameTitle;document.title=SETTINGS.gameTitle;
+
+const stage=$("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,120,320);
+const camera=new THREE.PerspectiveCamera(58,1,.1,500);
+scene.add(new THREE.HemisphereLight(0xffffff,0x445588,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);
+sun.position.set(40,70,25);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-90;sun.shadow.camera.right=90;
+sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+scene.add(sun);
+
+function mesh(parent,geo,color,x=0,y=0,z=0){
+ const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.55,metalness:.1}));
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+function label(text,scale=7){
+ const cv=document.createElement("canvas");cv.width=256;cv.height=128;
+ const x=cv.getContext("2d");x.font="84px serif";x.textAlign="center";x.textBaseline="middle";
+ x.fillText(text,128,68);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));
+ sp.scale.set(scale,scale/2,1);return sp;}
+
+let world=null,jet=null,collectibles=[],enemies=[],shots=[],particles=[];
+let score=0,lives=SETTINGS.lives,starsGot=0,keysGot=0,blasted=0;
+let playing=false,paused=false,muted=false,invincibleUntil=0,lastShot=0,startTime=0;
+let best=Number(localStorage.getItem("starJetBest")||0);
+const jetPos=new THREE.Vector3(0,14,55);
+let heading=Math.PI,camYaw=0,camPitch=.42,camDist=34;
+const keys={};
+
+function beep(freq,ms=.12,type="sine"){
+ if(muted)return;
+ try{const ac=beep.ac||(beep.ac=new(window.AudioContext||window.webkitAudioContext)());
+ const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;
+ g.gain.setValueAtTime(.12,ac.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+ms);
+ o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+ms);}catch(e){}}
+function updateHud(){
+ $("score").textContent=score;$("starsGot").textContent=starsGot;
+ $("keysGot").textContent=keysGot;$("blasted").textContent=blasted;
+ $("best").textContent=best;
+ $("lives").textContent="❤️".repeat(Math.max(0,lives))||"💔";}
+
+function buildJet(){
+ const g=new THREE.Group();
+ const body=mesh(g,new THREE.CylinderGeometry(.9,1.25,7,14),0xdfe6ee,0,0,0);
+ body.rotation.x=Math.PI/2;
+ const nose=mesh(g,new THREE.ConeGeometry(.9,2.6,14),0xef476f,0,0,-4.7);
+ nose.rotation.x=-Math.PI/2;
+ const cockpit=mesh(g,new THREE.SphereGeometry(.95,16,12),0x118ab2,0,.75,-1.2);
+ cockpit.scale.set(.85,.65,1.5);
+ const wing=mesh(g,new THREE.BoxGeometry(9,.28,2.2),0x4361ee,0,-.1,.7);
+ wing.rotation.y=0;
+ const tail=mesh(g,new THREE.BoxGeometry(4.4,.25,1.5),0x4361ee,0,.25,3.4);
+ const fin=mesh(g,new THREE.BoxGeometry(.25,2.4,1.7),0xef476f,0,1.15,3.4);
+ [-3.6,3.6].forEach(x=>{
+   const pod=mesh(g,new THREE.CylinderGeometry(.42,.42,3.4,10),0xffd93d,x,-.55,.4);
+   pod.rotation.x=Math.PI/2;
+   const tip=mesh(g,new THREE.ConeGeometry(.42,1,10),0x222222,x,-.55,-1.8);
+   tip.rotation.x=-Math.PI/2;});
+ const flame=mesh(g,new THREE.ConeGeometry(.75,2.6,12),0xff8500,0,0,4.9);
+ flame.rotation.x=Math.PI/2;flame.name="flame";
+ const glow=new THREE.PointLight(0xffa726,18,16);glow.position.set(0,0,5);g.add(glow);
+ return g;}
+function buildEnemy(){
+ const g=new THREE.Group();
+ const saucer=mesh(g,new THREE.CylinderGeometry(3.1,4.1,1.15,20),0x9d4edd,0,0,0);
+ const dome=mesh(g,new THREE.SphereGeometry(1.8,18,12),0x80ffdb,0,.85,0);
+ dome.scale.y=.72;
+ const eye=mesh(g,new THREE.SphereGeometry(.55,12,10),0xff1744,0,.95,-1.55);
+ for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+  mesh(g,new THREE.SphereGeometry(.34,10,8),0xffd93d,Math.cos(a)*3.55,-.45,Math.sin(a)*3.55);}
+ const lab=label(SETTINGS.enemyEmoji,5);lab.position.y=4.2;g.add(lab);
+ return g;}
+function buildCollectible(kind){
+ const g=new THREE.Group();
+ if(kind==="key"){
+   const ring=mesh(g,new THREE.TorusGeometry(1.35,.38,12,24),0xffc300,0,.6,0);
+   const shaft=mesh(g,new THREE.CylinderGeometry(.34,.34,3.4,10),0xffc300,0,-1.8,0);
+   mesh(g,new THREE.BoxGeometry(1.2,.55,.55),0xffc300,.65,-2.8,0);
+   mesh(g,new THREE.BoxGeometry(1,.55,.55),0xffc300,.55,-3.6,0);
+   const lab=label("🔑",5.5);lab.position.y=3.6;g.add(lab);
+ }else{
+   const star=mesh(g,new THREE.OctahedronGeometry(1.75),0xffd93d,0,0,0);
+   star.scale.set(1,1.35,.55);
+   const core=mesh(g,new THREE.OctahedronGeometry(.95),0xfff3b0,0,0,0);
+   core.scale.set(1,1.35,.7);
+   const lab=label(SETTINGS.collectEmoji,4.6);lab.position.y=3.4;g.add(lab);
+ }
+ const glow=new THREE.PointLight(kind==="key"?0xffc300:0xffd93d,14,15);
+ g.add(glow);
+ return g;}
+function randomPos(minY=7,maxY=34){
+ const a=Math.random()*Math.PI*2,r=12+Math.random()*(SETTINGS.zoneRadius-18);
+ return new THREE.Vector3(Math.cos(a)*r,minY+Math.random()*(maxY-minY),Math.sin(a)*r);}
+function spawnCollectible(kind){
+ const g=buildCollectible(kind);g.position.copy(randomPos());
+ world.add(g);collectibles.push({group:g,kind,spin:Math.random()*6});}
+function spawnEnemy(){
+ const g=buildEnemy();
+ let p;do{p=randomPos(10,32);}while(p.distanceTo(jetPos)<45);
+ g.position.copy(p);world.add(g);
+ enemies.push({group:g,hp:SETTINGS.cannonPower,
+   speedFactor:.75+Math.random()*.55,wobble:Math.random()*6});}
+function explode(pos,color=0xffd93d,count=26){
+ for(let i=0;i<count;i++){
+  const m=mesh(world,new THREE.BoxGeometry(.55,.55,.55),color,pos.x,pos.y,pos.z);
+  particles.push({mesh:m,life:1,
+   vel:new THREE.Vector3((Math.random()-.5)*24,(Math.random()-.2)*20,(Math.random()-.5)*24)});}}
+
+function buildWorld(){
+ if(world)scene.remove(world);
+ world=new THREE.Group();scene.add(world);
+ collectibles=[];enemies=[];shots=[];particles=[];
+ const R=SETTINGS.zoneRadius;
+ const ground=mesh(world,new THREE.CircleGeometry(R,64),0x74c69d,0,0,0);
+ ground.rotation.x=-Math.PI/2;ground.castShadow=false;
+ const ring=mesh(world,new THREE.TorusGeometry(R,.7,10,90),0xffd93d,0,1,0);
+ ring.rotation.x=Math.PI/2;
+ // islands, trees, clouds, mountains around the big zone
+ for(let i=0;i<34;i++){
+   const p=randomPos(0,0),s=.8+Math.random()*1.5;
+   mesh(world,new THREE.CylinderGeometry(.55*s,.75*s,3.2*s,8),0x8d5524,p.x,1.6*s,p.z);
+   mesh(world,new THREE.ConeGeometry(2.3*s,5.5*s,10),i%3?0x2d6a4f:0x40916c,p.x,5.6*s,p.z);}
+ for(let i=0;i<12;i++){
+   const a=i/12*Math.PI*2,x=Math.cos(a)*(R-7),z=Math.sin(a)*(R-7);
+   mesh(world,new THREE.ConeGeometry(9+Math.random()*5,17+Math.random()*10,7),0x6c757d,x,8,z);
+   mesh(world,new THREE.ConeGeometry(3.4,6,7),0xffffff,x,17.5,z);}
+ for(let i=0;i<18;i++){
+   const p=randomPos(38,52),cloud=new THREE.Group();cloud.position.copy(p);
+   [[0,0,0,4],[3.5,-.4,0,3],[-3.5,-.3,.5,3.2],[1,.8,-1,2.7]].forEach(q=>{
+     const s=mesh(cloud,new THREE.SphereGeometry(q[3],14,10),0xffffff,q[0],q[1],q[2]);
+     s.castShadow=false;s.scale.y=.55;});
+   world.add(cloud);}
+ jet=buildJet();jet.position.copy(jetPos);world.add(jet);
+ for(let i=0;i<SETTINGS.starsInZone;i++)spawnCollectible("star");
+ spawnCollectible("key");spawnCollectible("key");
+ for(let i=0;i<SETTINGS.enemyCount;i++)spawnEnemy();
+}
+function reset(){
+ score=0;lives=SETTINGS.lives;starsGot=0;keysGot=0;blasted=0;
+ invincibleUntil=0;startTime=performance.now();
+ jetPos.set(0,14,Math.min(55,SETTINGS.zoneRadius-12));heading=Math.PI;
+ buildWorld();updateHud();}
+function start(){
+ reset();playing=true;paused=false;
+ $("msg").textContent="Go, pilot! Collect "+SETTINGS.collectEmoji+" and 🔑 — Space fires your cannons!";
+ $("startBtn").textContent="↻ Restart";}
+function gameOver(){
+ playing=false;
+ if(score>best){best=score;try{localStorage.setItem("starJetBest",best);}catch(e){}}
+ updateHud();explode(jetPos,0xef476f,44);beep(180,.6,"sawtooth");
+ $("msg").textContent="💥 Jet down! Score "+score+" · ⭐ "+starsGot+" · 🔑 "+keysGot+" · Blasted "+blasted+". Press Play again!";
+ $("startBtn").textContent="▶ Play again";}
+function fire(){
+ if(!playing||paused)return;
+ const now=performance.now();if(now-lastShot<180)return;lastShot=now;
+ const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)).multiplyScalar(-1);
+ [-3.6,3.6].forEach(side=>{
+   const right=new THREE.Vector3(dir.z,0,-dir.x);
+   const pos=jetPos.clone().add(right.multiplyScalar(side)).add(dir.clone().multiplyScalar(3));
+   pos.y-=.55;
+   const m=mesh(world,new THREE.SphereGeometry(.48,10,8),0xffea00,pos.x,pos.y,pos.z);
+   const glow=new THREE.PointLight(0xffea00,10,10);m.add(glow);
+   shots.push({mesh:m,vel:dir.clone().multiplyScalar(85),life:1.6});});
+ beep(720,.09,"square");}
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05),now=performance.now(),t=now/1000;
+ if(playing&&!paused){
+   // --- fly ---
+   let mx=0,mz=0,my=0;
+   if(keys.ArrowLeft||keys.a)mx-=1;
+   if(keys.ArrowRight||keys.d)mx+=1;
+   if(keys.ArrowUp||keys.w)mz-=1;
+   if(keys.ArrowDown||keys.s)mz+=1;
+   if(keys.e)my+=1;if(keys.q)my-=1;
+   const sin=Math.sin(camYaw),cos=Math.cos(camYaw);
+   const move=new THREE.Vector3(mx*cos+mz*sin,0,-mx*sin+mz*cos);
+   if(move.lengthSq()>0){
+     move.normalize();
+     jetPos.add(move.multiplyScalar(SETTINGS.jetSpeed*dt));
+     // face travel direction (jet nose is -Z in model space)
+     heading=Math.atan2(-move.x,-move.z);
+   }
+   jetPos.y+=my*SETTINGS.jetSpeed*.72*dt;
+   jetPos.y=Math.max(4,Math.min(46,jetPos.y));
+   const flat=Math.hypot(jetPos.x,jetPos.z),maxR=SETTINGS.zoneRadius-3;
+   if(flat>maxR){jetPos.x*=maxR/flat;jetPos.z*=maxR/flat;
+     $("msg").textContent="🛑 Edge of the zone! Turn back, pilot!";}
+   jet.position.copy(jetPos);
+   jet.rotation.y=heading;
+   jet.rotation.z=mx*-.45;
+   jet.rotation.x=mz*.18-my*.22;
+   const flame=jet.getObjectByName("flame");
+   if(flame)flame.scale.set(1,1,.85+Math.sin(t*28)*.3);
+   jet.visible=!(now<invincibleUntil&&Math.floor(now/120)%2===0);
+
+   // --- collect ---
+   collectibles=collectibles.filter(c=>{
+     c.group.rotation.y+=dt*2.2;
+     c.group.position.y+=Math.sin(t*2.4+c.spin)*dt*1.4;
+     if(c.group.position.distanceTo(jetPos)<5.2){
+       world.remove(c.group);
+       if(c.kind==="key"){keysGot++;score+=SETTINGS.keyPoints;
+         $("msg").textContent="🔑 Golden key! +"+SETTINGS.keyPoints+" points!";
+         beep(1180,.22);explode(c.group.position,0xffc300,30);spawnCollectible("key");}
+       else{starsGot++;score+=SETTINGS.starPoints;
+         $("msg").textContent=SETTINGS.collectEmoji+" Got one! +"+SETTINGS.starPoints;
+         beep(880,.14);explode(c.group.position,0xffd93d,18);spawnCollectible("star");}
+       updateHud();return false;}
+     return true;});
+
+   // --- enemies chase (and slowly speed up) ---
+   const ramp=Math.min(2,1+(now-startTime)/90000);
+   enemies=enemies.filter(e=>{
+     const toJet=jetPos.clone().sub(e.group.position);
+     const d=toJet.length()||1;
+     e.group.position.add(toJet.normalize().multiplyScalar(
+       SETTINGS.enemySpeed*e.speedFactor*ramp*dt));
+     e.group.position.y+=Math.sin(t*3+e.wobble)*dt*2;
+     e.group.rotation.y+=dt*1.6;
+     if(d<5.4&&now>invincibleUntil){
+       lives--;invincibleUntil=now+1600;updateHud();
+       explode(jetPos,0xef476f,30);beep(150,.35,"sawtooth");
+       world.remove(e.group);spawnEnemy();
+       if(lives<=0){gameOver();}
+       else $("msg").textContent="💥 They hit you! "+lives+" "+(lives===1?"life":"lives")+" left — blast them first!";
+       return false;}
+     return true;});
+
+   // --- cannon shots ---
+   shots=shots.filter(s=>{
+     s.life-=dt;s.mesh.position.add(s.vel.clone().multiplyScalar(dt));
+     let alive=s.life>0;
+     if(alive)for(const e of enemies){
+       if(e.group.position.distanceTo(s.mesh.position)<4.6){
+         alive=false;e.hp--;explode(s.mesh.position,0xff8500,16);beep(320,.12,"square");
+         if(e.hp<=0){blasted++;score+=25;updateHud();
+           explode(e.group.position,0x9d4edd,42);beep(520,.3,"sawtooth");
+           $("msg").textContent="💥 Enemy blasted! +25";
+           world.remove(e.group);
+           enemies=enemies.filter(x=>x!==e);spawnEnemy();}
+         else $("msg").textContent="🎯 Hit! "+e.hp+" more shot"+(e.hp===1?"":"s")+" to blast it!";
+         break;}}
+     if(!alive)world.remove(s.mesh);
+     return alive;});
+ }
+ // particles always drift
+ particles=particles.filter(p=>{
+   p.life-=dt*1.3;p.vel.y-=22*dt;
+   p.mesh.position.add(p.vel.clone().multiplyScalar(dt));
+   p.mesh.rotation.x+=dt*7;p.mesh.rotation.y+=dt*9;
+   p.mesh.scale.setScalar(Math.max(.01,p.life));
+   if(p.life<=0)world.remove(p.mesh);
+   return p.life>0;});
+ // camera follows behind/above, drag to orbit
+ const target=jetPos.clone().add(new THREE.Vector3(0,2,0));
+ camera.position.set(
+   target.x+Math.sin(camYaw)*Math.cos(camPitch)*camDist,
+   target.y+Math.sin(camPitch)*camDist,
+   target.z+Math.cos(camYaw)*Math.cos(camPitch)*camDist);
+ camera.lookAt(target);
+ renderer.render(scene,camera);
+}
+function resize(){
+ const w=stage.clientWidth,h=stage.clientHeight;
+ renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+window.addEventListener("resize",resize);
+
+$("startBtn").onclick=start;
+$("fireBtn").onclick=()=>{fire();};
+window.addEventListener("keydown",e=>{
+ if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ keys[e.key.length===1?e.key.toLowerCase():e.key]=true;
+ if(e.key.startsWith("Arrow")||e.key===" ")e.preventDefault();
+ if(e.key===" "){if(playing)fire();else start();}
+ if(e.key==="p"||e.key==="P"){paused=!paused;$("msg").textContent=paused?"⏸ Paused":"▶ Flying again!";}
+ if(e.key==="m"||e.key==="M")muted=!muted;});
+window.addEventListener("keyup",e=>{
+ keys[e.key.length===1?e.key.toLowerCase():e.key]=false;});
+let dragging=null,dragMoved=0;
+renderer.domElement.addEventListener("pointerdown",e=>{
+ dragging={x:e.clientX,y:e.clientY};dragMoved=0;});
+window.addEventListener("pointermove",e=>{
+ if(!dragging)return;
+ const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;
+ dragMoved+=Math.abs(dx)+Math.abs(dy);
+ camYaw-=dx*.006;camPitch=Math.max(.12,Math.min(1.15,camPitch+dy*.005));
+ dragging={x:e.clientX,y:e.clientY};});
+window.addEventListener("pointerup",e=>{
+ if(dragging&&dragMoved<6&&e.target===renderer.domElement)fire();
+ dragging=null;});
+stage.addEventListener("wheel",e=>{
+ e.preventDefault();camDist=Math.max(18,Math.min(58,camDist+e.deltaY*.03));},{passive:false});
+
+/* ===== Tweak Panel logic ===== */
+(function(){
+ const choices={"t-collect":["⭐","🍎","💎","🧀","🍩","🪙","🌈","🔢"],
+                "t-enemy":["🛸","👾","🦈","🐝","🔥","💀","🧨","🌪️"]};
+ for(const[id,list]of Object.entries(choices))
+  for(const em of list){const o=document.createElement("option");
+   o.value=o.textContent=em;$(id).appendChild(o);}
+ const sliders=[["t-pspeed","v-pspeed"],["t-espeed","v-espeed"],["t-ecount","v-ecount"],
+  ["t-lives","v-lives"],["t-points","v-points"],["t-zone","v-zone"],["t-cannon","v-cannon"]];
+ function showVals(){for(const[s,v]of sliders)$(v).textContent=$(s).value;}
+ sliders.forEach(([s])=>$(s).addEventListener("input",showVals));
+ function fill(){
+  $("t-title").value=SETTINGS.gameTitle;
+  $("t-collect").value=SETTINGS.collectEmoji;
+  $("t-enemy").value=SETTINGS.enemyEmoji;
+  $("t-pspeed").value=SETTINGS.jetSpeed;$("t-espeed").value=SETTINGS.enemySpeed;
+  $("t-ecount").value=SETTINGS.enemyCount;$("t-lives").value=SETTINGS.lives;
+  $("t-points").value=SETTINGS.starPoints;$("t-zone").value=SETTINGS.zoneRadius;
+  $("t-cannon").value=SETTINGS.cannonPower;showVals();}
+ function readPanel(){return Object.assign({},SETTINGS,{
+  gameTitle:$("t-title").value||DEFAULTS.gameTitle,
+  collectEmoji:$("t-collect").value,enemyEmoji:$("t-enemy").value,
+  jetSpeed:Number($("t-pspeed").value),enemySpeed:Number($("t-espeed").value),
+  enemyCount:Number($("t-ecount").value),lives:Number($("t-lives").value),
+  starPoints:Number($("t-points").value),zoneRadius:Number($("t-zone").value),
+  cannonPower:Number($("t-cannon").value)});}
+ fill();
+ $("t-apply").onclick=()=>{
+  Object.assign(SETTINGS,readPanel());
+  try{localStorage.setItem("starJetSettings",JSON.stringify(SETTINGS));}catch(e){}
+  $("title").textContent=SETTINGS.gameTitle;document.title=SETTINGS.gameTitle;
+  start();window.scrollTo({top:0,behavior:"smooth"});};
+ $("t-reset").onclick=()=>{
+  Object.assign(SETTINGS,JSON.parse(JSON.stringify(DEFAULTS)));
+  try{localStorage.removeItem("starJetSettings");}catch(e){}
+  fill();$("title").textContent=SETTINGS.gameTitle;document.title=SETTINGS.gameTitle;
+  playing=false;$("startBtn").textContent="▶ Start";
+  $("msg").textContent="Back to normal. Press Start!";reset();};
+ $("t-copy").onclick=async()=>{
+  const block="const SETTINGS = "+JSON.stringify(readPanel(),null,2)+";";
+  try{await navigator.clipboard.writeText(block);$("t-copy").textContent="✅ Copied!";}
+  catch(e){prompt("Copy your settings:",block);}
+  setTimeout(()=>$("t-copy").textContent="📋 Copy my settings",2000);};
+})();
+
+reset();resize();
+$("loading").style.display="none";
+window.__jetReady=true;clearTimeout(window.__jetTimer);
+animate();
+</script>
+</body></html>
