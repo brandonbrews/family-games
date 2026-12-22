@@ -63,8 +63,8 @@ const SETTINGS={
  collectEmoji:"⭐",       // label for what you collect
  enemyEmoji:"🛸",         // label for the chasers
  jetSpeed:20,             // bigger = faster jet
- enemySpeed:7,            // bigger = faster chasers
- enemyCount:4,            // how many chasers hunt you
+ enemySpeed:6,            // bigger = faster chasers
+ enemyCount:3,            // how many chasers hunt you
  lives:3,
  starPoints:10,
  keyPoints:50,            // golden keys are worth more!
@@ -110,7 +110,7 @@ let score=0,lives=SETTINGS.lives,starsGot=0,keysGot=0,blasted=0;
 let playing=false,paused=false,muted=false,invincibleUntil=0,lastShot=0,startTime=0;
 let best=Number(localStorage.getItem("starJetBest")||0);
 const jetPos=new THREE.Vector3(0,14,55);
-let heading=Math.PI,camYaw=0,camPitch=.42,camDist=34;
+let heading=0,camYaw=0,camPitch=.42,camDist=34;
 const keys={};
 
 function beep(freq,ms=.12,type="sine"){
@@ -217,7 +217,7 @@ function buildWorld(){
      const s=mesh(cloud,new THREE.SphereGeometry(q[3],14,10),0xffffff,q[0],q[1],q[2]);
      s.castShadow=false;s.scale.y=.55;});
    world.add(cloud);}
- jet=buildJet();jet.position.copy(jetPos);world.add(jet);
+ jet=buildJet();jet.position.copy(jetPos);jet.rotation.y=heading;world.add(jet);
  for(let i=0;i<SETTINGS.starsInZone;i++)spawnCollectible("star");
  spawnCollectible("key");spawnCollectible("key");
  for(let i=0;i<SETTINGS.enemyCount;i++)spawnEnemy();
@@ -225,7 +225,7 @@ function buildWorld(){
 function reset(){
  score=0;lives=SETTINGS.lives;starsGot=0;keysGot=0;blasted=0;
  invincibleUntil=0;startTime=performance.now();
- jetPos.set(0,14,Math.min(55,SETTINGS.zoneRadius-12));heading=Math.PI;
+ jetPos.set(0,14,Math.min(55,SETTINGS.zoneRadius-12));heading=0;
  buildWorld();updateHud();}
 function start(){
  reset();playing=true;paused=false;
@@ -240,14 +240,21 @@ function gameOver(){
 function fire(){
  if(!playing||paused)return;
  const now=performance.now();if(now-lastShot<180)return;lastShot=now;
- const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading)).multiplyScalar(-1);
+ let dir=new THREE.Vector3(-Math.sin(heading),0,-Math.cos(heading));
+ // Aim assist: cannons bend toward the nearest chaser roughly ahead,
+ // so kids can actually blast things while flying.
+ let bestEnemy=null,bestScore=1e9;
+ for(const e of enemies){
+   const to=e.group.position.clone().sub(jetPos),d=to.length();
+   if(d<70&&to.normalize().dot(dir)>0.35&&d<bestScore){bestScore=d;bestEnemy=e;}}
+ if(bestEnemy)dir=bestEnemy.group.position.clone().sub(jetPos).normalize();
  [-3.6,3.6].forEach(side=>{
    const right=new THREE.Vector3(dir.z,0,-dir.x);
    const pos=jetPos.clone().add(right.multiplyScalar(side)).add(dir.clone().multiplyScalar(3));
    pos.y-=.55;
-   const m=mesh(world,new THREE.SphereGeometry(.48,10,8),0xffea00,pos.x,pos.y,pos.z);
+   const m=mesh(world,new THREE.SphereGeometry(.8,12,10),0xffea00,pos.x,pos.y,pos.z);
    const glow=new THREE.PointLight(0xffea00,10,10);m.add(glow);
-   shots.push({mesh:m,vel:dir.clone().multiplyScalar(85),life:1.6});});
+   shots.push({mesh:m,vel:dir.clone().multiplyScalar(75),life:1.8});});
  beep(720,.09,"square");}
 
 const clock=new THREE.Clock();
@@ -307,8 +314,8 @@ function animate(){
        SETTINGS.enemySpeed*e.speedFactor*ramp*dt));
      e.group.position.y+=Math.sin(t*3+e.wobble)*dt*2;
      e.group.rotation.y+=dt*1.6;
-     if(d<5.4&&now>invincibleUntil){
-       lives--;invincibleUntil=now+1600;updateHud();
+     if(d<4.6&&now>invincibleUntil){
+       lives--;invincibleUntil=now+2500;updateHud();
        explode(jetPos,0xef476f,30);beep(150,.35,"sawtooth");
        world.remove(e.group);spawnEnemy();
        if(lives<=0){gameOver();}
@@ -321,7 +328,7 @@ function animate(){
      s.life-=dt;s.mesh.position.add(s.vel.clone().multiplyScalar(dt));
      let alive=s.life>0;
      if(alive)for(const e of enemies){
-       if(e.group.position.distanceTo(s.mesh.position)<4.6){
+       if(e.group.position.distanceTo(s.mesh.position)<5.6){
          alive=false;e.hp--;explode(s.mesh.position,0xff8500,16);beep(320,.12,"square");
          if(e.hp<=0){blasted++;score+=25;updateHud();
            explode(e.group.position,0x9d4edd,42);beep(520,.3,"sawtooth");
