@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🛠️ Game Maker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<form id="door" class="door" hidden>
+  <div class="face">🛠️</div>
+  <h1>Game Maker</h1>
+  <label for="code">What's the secret code?</label>
+  <input id="code" type="password" autocomplete="current-password" required>
+  <button class="btn go">Let me in</button>
+</form>
+
+<main id="home" class="page" hidden>
+  <h1>🛠️ Game Maker</h1>
+  <p class="soft">Dream it up, say it out loud, play it.</p>
+  <div id="makers" class="row middle makers"></div>
+  <div id="shelf" class="shelf"></div>
+  <p class="soft small" style="margin-top:36px"><a id="site" target="_blank" rel="noopener">See the published games</a> · <a href="grownups.html">Grown-ups</a></p>
+</main>
+
+<main id="start" class="page start" hidden>
+  <div class="row"><button class="btn" data-go="">← My games</button></div>
+  <h1>What's your game?</h1>
+  <p class="soft">A good idea answers these four questions.</p>
+  <ul class="plan">
+    <li>🦸 Who are you in the game?</li>
+    <li>🎯 What are you trying to do?</li>
+    <li>👾 What gets in your way?</li>
+    <li>🏆 How do you win?</li>
+  </ul>
+  <div id="startTalk"></div>
+  <h2>Need a spark? Pick one and change it.</h2>
+  <div id="sparks" class="sparks"></div>
+</main>
+
+<main id="shop" class="shop" hidden>
+  <header class="bar">
+    <button class="btn" data-go="">← My games</button>
+    <h1 id="name"></h1>
+    <span id="status" class="tag"></span>
+    <button id="undo" class="btn">↩ Go back one</button>
+    <button id="reload" class="btn">⟳ Restart game</button>
+    <button id="toss" class="btn">🗑 Throw away</button>
+    <button id="ask" class="btn publish">🚀 Publish it!</button>
+  </header>
+  <section class="side" aria-label="Talk to the game maker">
+    <div id="chat" class="chat" aria-live="polite"></div>
+    <div id="shopTalk"></div>
+  </section>
+  <section class="stage" aria-label="Your game">
+    <div id="game" style="height:100%"></div>
+    <div id="cover" class="cover" hidden></div>
+    <div id="bug" class="strip" hidden><span>🐞 The game hit a bug.</span><button id="fix" class="btn">Fix it for me</button></div>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
