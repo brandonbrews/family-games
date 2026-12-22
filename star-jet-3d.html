@@ -130,20 +130,20 @@ function buildJet(){
  const g=new THREE.Group();
  const body=mesh(g,new THREE.CylinderGeometry(.9,1.25,7,14),0xdfe6ee,0,0,0);
  body.rotation.x=Math.PI/2;
- const nose=mesh(g,new THREE.ConeGeometry(.9,2.6,14),0xef476f,0,0,-4.7);
+ const nose=mesh(g,new THREE.ConeGeometry(1.05,3.4,14),0xff1744,0,0,-5.1);
  nose.rotation.x=-Math.PI/2;
  const cockpit=mesh(g,new THREE.SphereGeometry(.95,16,12),0x118ab2,0,.75,-1.2);
  cockpit.scale.set(.85,.65,1.5);
  const wing=mesh(g,new THREE.BoxGeometry(9,.28,2.2),0x4361ee,0,-.1,.7);
  wing.rotation.y=0;
  const tail=mesh(g,new THREE.BoxGeometry(4.4,.25,1.5),0x4361ee,0,.25,3.4);
- const fin=mesh(g,new THREE.BoxGeometry(.25,2.4,1.7),0xef476f,0,1.15,3.4);
+ const fin=mesh(g,new THREE.BoxGeometry(.25,2.4,1.7),0x4361ee,0,1.15,3.4);
  [-3.6,3.6].forEach(x=>{
    const pod=mesh(g,new THREE.CylinderGeometry(.42,.42,3.4,10),0xffd93d,x,-.55,.4);
    pod.rotation.x=Math.PI/2;
    const tip=mesh(g,new THREE.ConeGeometry(.42,1,10),0x222222,x,-.55,-1.8);
    tip.rotation.x=-Math.PI/2;});
- const flame=mesh(g,new THREE.ConeGeometry(.75,2.6,12),0xff8500,0,0,4.9);
+ const flame=mesh(g,new THREE.ConeGeometry(.5,1.7,12),0xff8500,0,0,4.5);
  flame.rotation.x=Math.PI/2;flame.name="flame";
  const glow=new THREE.PointLight(0xffa726,18,16);glow.position.set(0,0,5);g.add(glow);
  return g;}
