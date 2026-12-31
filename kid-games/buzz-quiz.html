@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.160.0/; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buzz Quiz</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:Verdana,Arial,sans-serif;background:#1d1b4b;color:#fff;overflow:hidden}
+#game{position:relative;width:100%;height:100%;display:flex;flex-direction:column;padding:8px;gap:8px}
+#game.shake{animation:shake .25s}
+@keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(-6px,3px)}50%{transform:translate(6px,-3px)}75%{transform:translate(-3px,-2px)}100%{transform:translate(0,0)}}
+#score{display:flex;gap:8px}
+.pl{flex:1;border-radius:12px;padding:6px 10px;text-align:center;font-weight:bold;transition:transform .15s,box-shadow .15s}
+.pl .n{font-size:clamp(12px,2.6vh,18px)}
+.pl .s{font-size:clamp(28px,8vh,60px);line-height:1}
+.pl .st{font-size:clamp(11px,2.4vh,16px);min-height:1.3em;color:#ffe14d}
+#p1{background:#e63946}#p2{background:#2a9df4}
+.pl.active{box-shadow:0 0 0 5px #ffe14d;transform:scale(1.05)}
+.pl.bump{transform:scale(1.15)}
+#bar{height:10px;background:#0006;border-radius:5px;overflow:hidden}
+#fill{height:100%;width:100%;background:#ffe14d}
+#main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;text-align:center;min-height:0}
+#q{font-size:clamp(20px,5.5vh,40px);font-weight:bold;padding:0 8px}
+#msg{font-size:clamp(16px,3.8vh,28px);color:#ffe14d;min-height:1.3em}
+#choices{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
+.ch{font-size:clamp(18px,4.5vh,30px);font-weight:bold;padding:10px 16px;border-radius:12px;border:none;background:#fff;color:#1d1b4b;cursor:pointer;min-width:120px}
+.ch.bad{background:#777;color:#ccc;text-decoration:line-through}
+.ch.good{background:#3ddc84}
+.ch .k{display:inline-block;min-width:1.7em;height:1.7em;line-height:1.7em;border-radius:50%;background:#1d1b4b;color:#ffe14d;margin-right:10px;text-align:center;font-size:1.4em;vertical-align:middle}
+.key{display:inline-block;min-width:1.6em;padding:0 .3em;border-radius:6px;background:#fff;color:#1d1b4b;margin-right:6px;box-shadow:0 3px 0 #0006}
+#buzzers{display:flex;gap:8px}
+.bz{flex:1;font-size:clamp(18px,4.5vh,30px);font-weight:bold;color:#fff;border:none;border-radius:14px;padding:clamp(8px,2vh,16px);cursor:pointer}
+#b1{background:#e63946}#b2{background:#2a9df4}
+.bz:active{transform:scale(.96)}
+.screen{position:absolute;inset:0;background:#1d1b4bf2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-align:center;padding:12px;z-index:5}
+.screen.hide{display:none}
+.screen h1{margin:0;font-size:clamp(34px,10vh,72px);color:#ffe14d}
+.screen h2{margin:0;font-size:clamp(28px,8vh,54px)}
+.screen p{margin:0;font-size:clamp(14px,3.2vh,22px);max-width:560px}
+.big{font-size:clamp(22px,5vh,36px);font-weight:bold;padding:12px 40px;border:none;border-radius:16px;background:#3ddc84;color:#12331f;cursor:pointer}
+.pkrow{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.pkrow .who{font-weight:bold;font-size:clamp(14px,3vh,22px)}
+.pkbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pk{border:4px solid transparent;border-radius:12px;background:#ffffff22;color:#fff;cursor:pointer;padding:4px 8px;font-size:clamp(26px,7vh,46px);line-height:1.1}
+.pk small{display:block;font-size:clamp(10px,2vh,14px);font-weight:bold}
+.pk.sel{border-color:#ffe14d;background:#ffffff55;transform:scale(1.1)}
+#lv .who{color:#ffe14d}
+.pk.lvb{font-size:clamp(16px,4vh,24px);font-weight:bold;padding:6px 14px}
+#pk0 .who{color:#ff8a93}#pk1 .who{color:#7cc4ff}
+#fx{position:absolute;inset:0;pointer-events:none;z-index:9}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="score">
+    <div class="pl" id="p1"><div class="n" id="n1">Player 1 (A)</div><div class="s" id="s1">0</div><div class="st" id="st1"></div></div>
+    <div class="pl" id="p2"><div class="n" id="n2">Player 2 (L)</div><div class="s" id="s2">0</div><div class="st" id="st2"></div></div>
+  </div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="main">
+    <div id="q"></div>
+    <div id="choices"></div>
+    <div id="msg"></div>
+  </div>
+  <div id="buzzers">
+    <button class="bz" id="b1"><span class="key">A</span> BUZZ!</button>
+    <button class="bz" id="b2"><span class="key">L</span> BUZZ!</button>
+  </div>
+  <canvas id="fx"></canvas>
+
+  <div class="screen" id="title">
+    <h1>Buzz Quiz</h1>
+    <p>By Bowden and Dad</p>
+    <p>Hit your buzzer first! Player 1: A. Player 2: L. Then pick an answer with 1, 2 or 3. First to 10 wins! Get 3 right in a row for a bonus point. You can pick Easy, Medium or Hard questions.</p>
+    <p id="wins"></p>
+    <button class="big" id="startBtn">Start</button>
+  </div>
+  <div class="screen hide" id="pick">
+    <h2>Pick your animal!</h2>
+    <div class="pkrow" id="pk0"><div class="who">Player 1 (press A)</div><div class="pkbtns"></div></div>
+    <div class="pkrow" id="pk1"><div class="who">Player 2 (press L)</div><div class="pkbtns"></div></div>
+    <div class="pkrow" id="lv"><div class="who">How hard? (press 1, 2 or 3)</div><div class="pkbtns"></div></div>
+    <button class="big" id="goBtn">Go!</button>
+  </div>
+  <div class="screen hide" id="end">
+    <h2 id="endText"></h2>
+    <p id="endSub"></p>
+    <button class="big" id="againBtn">Play Again</button>
+  </div>
+</div>
+<script>
+// ===== SETTINGS: change these numbers to change the game =====
+const SETTINGS = {
+  winScore: 10,        // points needed to win
+  buzzSeconds: 12,     // time to buzz in before the question is skipped
+  answerSeconds: 8,    // time to pick an answer after buzzing
+  revealSeconds: 1.8,  // how long we show the right answer
+  pointsPerRight: 1,   // points for a right answer
+  streakNeeded: 3,     // right answers in a row to get a bonus
+  streakBonus: 1,      // extra points for a streak
+  shakeOnWrong: true,  // little screen shake on a wrong answer
+  volume: 0.15,        // sound loudness (0 to 1)
+  retryAfter: 5        // a missed question comes back after this many questions
+};
+
+// ===== Animals: name, picture, and sound =====
+const ANIMALS = [
+  {name:"Lion",emoji:"\u{1F981}"},
+  {name:"Dog",emoji:"\u{1F436}"},
+  {name:"Cat",emoji:"\u{1F431}"},
+  {name:"Cow",emoji:"\u{1F42E}"},
+  {name:"Duck",emoji:"\u{1F986}"},
+  {name:"Frog",emoji:"\u{1F438}"}
+];
+
+// ===== Questions: [question, [choices], index of right answer] =====
+const QUESTIONS = [
+  ["How many legs does a spider have?",["6","8","10"],1],
+  ["Blue and yellow mixed make what color?",["Green","Purple","Orange"],0],
+  ["Which animal says moo?",["Cow","Dog","Duck"],0],
+  ["What is 5 + 4?",["8","9","10"],1],
+  ["What is the biggest animal in the ocean?",["Shark","Blue whale","Dolphin"],1],
+  ["How many days are in a week?",["5","7","10"],1],
+  ["Which planet do we live on?",["Mars","Venus","Earth"],2],
+  ["What do bees make?",["Honey","Milk","Bread"],0],
+  ["What is 3 x 3?",["6","9","12"],1],
+  ["Which one is a fruit?",["Carrot","Apple","Potato"],1],
+  ["How many sides does a triangle have?",["3","4","5"],0],
+  ["What is frozen water called?",["Steam","Mud","Ice"],2],
+  ["What is the Sun?",["A star","A planet","A moon"],0],
+  ["Which animal can fly?",["Horse","Eagle","Frog"],1],
+  ["What is 10 - 6?",["3","4","5"],1],
+  ["How many months are in a year?",["10","12","14"],1],
+  ["Which one has wheels?",["Cloud","Tree","Car"],2],
+  ["What is a baby dog called?",["Puppy","Kitten","Cub"],0],
+  ["Which season is the coldest?",["Summer","Winter","Spring"],1],
+  ["How many colors are in a rainbow?",["5","7","9"],1],
+  ["What do plants need to grow?",["Candy","Water and sun","TV"],1],
+  ["Which one is a mammal?",["Shark","Trout","Dolphin"],2],
+  ["What is 6 + 7?",["12","13","14"],1],
+  ["Which is the fastest land animal?",["Turtle","Cow","Cheetah"],2],
+  ["How many wheels does a bicycle have?",["2","3","4"],0]
+];
+
+const MEDIUM_QUESTIONS = [
+  ["What is 7 x 6?",["36","42","48"],1],
+  ["What is the capital of France?",["Paris","Rome","Madrid"],0],
+  ["Which planet is closest to the Sun?",["Venus","Mercury","Mars"],1],
+  ["How many continents are there?",["5","7","9"],1],
+  ["What gas do we breathe in to live?",["Oxygen","Helium","Carbon dioxide"],0],
+  ["What is 100 - 35?",["65","75","55"],0],
+  ["Which is the biggest planet?",["Saturn","Earth","Jupiter"],2],
+  ["How many sides does a hexagon have?",["5","6","8"],1],
+  ["What do caterpillars turn into?",["Beetles","Butterflies","Bees"],1],
+  ["Which ocean is the biggest?",["Atlantic","Pacific","Indian"],1],
+  ["What is 9 x 8?",["72","81","64"],0],
+  ["How many minutes are in an hour?",["50","60","100"],1],
+  ["Which animal is a reptile?",["Frog","Snake","Whale"],1],
+  ["Which part of a plant takes in water from the soil?",["Roots","Leaves","Flowers"],0],
+  ["Which animal is the tallest?",["Elephant","Giraffe","Horse"],1],
+  ["What force pulls things down to the ground?",["Gravity","Magnetism","Friction"],0]
+];
+
+const HARD_QUESTIONS = [
+  ["What is 12 x 12?",["124","144","154"],1],
+  ["What is the chemical symbol for water?",["H2O","CO2","O2"],0],
+  ["How many bones does an adult human have?",["106","206","306"],1],
+  ["Which planet is called the Red Planet?",["Mars","Mercury","Neptune"],0],
+  ["What is the largest desert on Earth?",["Sahara","Gobi","Antarctica"],2],
+  ["What is 144 divided by 12?",["10","12","14"],1],
+  ["Which gas do plants take in from the air?",["Oxygen","Carbon dioxide","Nitrogen"],1],
+  ["How many degrees are in a right angle?",["45","90","180"],1],
+  ["What is the hardest natural material?",["Gold","Iron","Diamond"],2],
+  ["What is the smallest prime number?",["1","2","3"],1],
+  ["How many hearts does an octopus have?",["1","3","8"],1],
+  ["What is 25 x 4?",["100","90","125"],0],
+  ["What is the capital of Japan?",["Beijing","Seoul","Tokyo"],2],
+  ["What is 3 squared plus 4 squared?",["25","49","14"],0],
+  ["What is the closest star to Earth?",["The Sun","Sirius","Polaris"],0]
+];
+
+const LEVELS = [QUESTIONS, MEDIUM_QUESTIONS, HARD_QUESTIONS];
+const LEVEL_NAMES = [["\u2B50","Easy"],["\u2B50\u2B50","Medium"],["\u2B50\u2B50\u2B50","Hard"]];
+let level = 0;
+let POOL = QUESTIONS;
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try{ return +localStorage.getItem("BuzzQuiz_"+k)||0; }catch(e){ return 0; } },
+  set(k,v){ try{ localStorage.setItem("BuzzQuiz_"+k,v); }catch(e){} }
+};
+
+let state = "title", scores=[0,0], streaks=[0,0], avatars=[0,1], queue=[], cur=null, who=0, tried=[], timer=0, timerMax=1, wrongSet=[];
+let ac=null;
+
+function audio(){ if(!ac){ try{ ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(ac&&ac.state==="suspended") ac.resume(); }
+function beep(f,d,type,delay){
+  if(!ac) return;
+  const t=ac.currentTime+(delay||0), o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||"sine"; o.frequency.value=f;
+  g.gain.setValueAtTime(SETTINGS.volume,t); g.gain.exponentialRampToValueAtTime(0.001,t+d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+d);
+}
+// a sound that slides: pts = [[when 0-1, pitch], ...]
+function tone(type,pts,dur,delay,vol,lp){
+  if(!ac) return;
+  const t=ac.currentTime+(delay||0), o=ac.createOscillator(), g=ac.createGain(), f=ac.createBiquadFilter();
+  o.type=type; f.type="lowpass"; f.frequency.value=lp||2000;
+  o.frequency.setValueAtTime(pts[0][1],t);
+  for(let i=1;i<pts.length;i++) o.frequency.linearRampToValueAtTime(pts[i][1],t+pts[i][0]*dur);
+  const v=Math.max(0.01,SETTINGS.volume*(vol||1));
+  g.gain.setValueAtTime(0.001,t); g.gain.linearRampToValueAtTime(v,t+0.03);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(f); f.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+dur+0.05);
+}
+function animalSound(i,delay){
+  const d=delay||0, n=ANIMALS[i].name;
+  if(n==="Lion"){
+    tone("sawtooth",[[0,90],[.2,210],[1,65]],1,d,1.6,500);
+    tone("sawtooth",[[0,85],[.2,195],[1,60]],1,d,1.2,400);
+  } else if(n==="Dog"){
+    tone("square",[[0,520],[1,250]],.15,d,.8,1500);
+    tone("square",[[0,520],[1,250]],.15,d+.22,.8,1500);
+  } else if(n==="Cat"){
+    tone("triangle",[[0,500],[.3,950],[1,450]],.65,d,1.5,3000);
+  } else if(n==="Cow"){
+    tone("sawtooth",[[0,140],[.3,165],[1,110]],.95,d,1.5,600);
+  } else if(n==="Duck"){
+    tone("square",[[0,750],[1,400]],.12,d,.7,2000);
+    tone("square",[[0,750],[1,400]],.12,d+.17,.7,2000);
+  } else if(n==="Frog"){
+    for(let k=0;k<3;k++) tone("sawtooth",[[0,150],[1,260]],.1,d+k*.13,1.2,800);
+  }
+}
+const sndBuzz=()=>{beep(600,.12,"square");beep(900,.15,"square",.08);};
+const sndRight=()=>{beep(523,.12);beep(659,.12,"sine",.1);};
+const sndBonus=()=>{[784,988,1175,1568].forEach((f,i)=>beep(f,.15,"triangle",.5+i*.08));};
+const sndWrong=()=>{beep(200,.3,"sawtooth");};
+const sndWin=()=>{[523,659,784,1047,784,1047].forEach((f,i)=>beep(f,.2,"triangle",i*.13));};
+
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+function refill(){ queue = queue.concat(shuffle(POOL.map((_,i)=>i))); }
+
+function showWins(){ $("wins").textContent = "Wins so far - Player 1: "+store.get("wins1")+"   Player 2: "+store.get("wins2"); }
+
+// ===== animal picker =====
+function showPick(){
+  state="pick";
+  $("title").classList.add("hide"); $("end").classList.add("hide");
+  $("pick").classList.remove("hide");
+  buildPick();
+}
+function buildPick(){
+  buildLevels();
+  for(let p=0;p<2;p++){
+    const box=$("pk"+p).querySelector(".pkbtns"); box.innerHTML="";
+    ANIMALS.forEach((a,i)=>{
+      const b=document.createElement("button");
+      b.className="pk"+(avatars[p]===i?" sel":"");
+      b.innerHTML=a.emoji+"<small>"+a.name+"</small>";
+      b.onclick=()=>{ audio(); avatars[p]=i; animalSound(i,0); buildPick(); };
+      box.appendChild(b);
+    });
+  }
+}
+function buildLevels(){
+  const box=$("lv").querySelector(".pkbtns"); box.innerHTML="";
+  LEVEL_NAMES.forEach((n,i)=>{
+    const b=document.createElement("button");
+    b.className="pk lvb"+(level===i?" sel":"");
+    b.textContent=(i+1)+" "+n[1]+" "+n[0];
+    b.onclick=()=>{ audio(); setLevel(i); };
+    box.appendChild(b);
+  });
+}
+function setLevel(i){
+  level=i; store.set("level",i); beep(500+i*150,.12,"triangle"); buildLevels();
+}
+function cycle(p){
+  avatars[p]=(avatars[p]+1)%ANIMALS.length;
+  animalSound(avatars[p],0); buildPick();
+}
+
+function newGame(){
+  POOL=LEVELS[level];
+  scores=[0,0]; streaks=[0,0]; queue=[]; refill(); updateScore();
+  $("n1").textContent=ANIMALS[avatars[0]].emoji+" Player 1 (A)";
+  $("n2").textContent=ANIMALS[avatars[1]].emoji+" Player 2 (L)";
+  $("title").classList.add("hide"); $("end").classList.add("hide"); $("pick").classList.add("hide");
+  nextQuestion();
+}
+
+function updateScore(){
+  $("s1").textContent=scores[0]; $("s2").textContent=scores[1];
+  for(let p=0;p<2;p++) $("st"+(p+1)).textContent = streaks[p]>0 ? "\u{1F525} "+streaks[p]+" in a row" : "";
+}
+function bump(p){ const el=$("p"+(p+1)); el.classList.add("bump"); setTimeout(()=>el.classList.remove("bump"),250); }
+function setActive(p){ $("p1").classList.toggle("active",p===0); $("p2").classList.toggle("active",p===1); }
+
+function nextQuestion(){
+  if(queue.length<2) refill();
+  const qi=queue.shift();
+  const q=POOL[qi];
+  const order=shuffle(q[1].map((t,i)=>({t,right:i===q[2]})));
+  cur={qi,text:q[0],opts:order};
+  tried=[]; wrongSet=[]; who=-1;
+  state="buzz"; timer=timerMax=SETTINGS.buzzSeconds;
+  $("q").textContent=cur.text;
+  $("choices").innerHTML="";
+  $("msg").textContent="Who will buzz first?";
+  setActive(-1);
+}
+
+function buzz(p){
+  if(state!=="buzz") return;
+  who=p; tried=[p]; state="answer"; timer=timerMax=SETTINGS.answerSeconds;
+  sndBuzz(); setActive(p);
+  $("msg").textContent="Player "+(p+1)+", press 1, 2 or 3!";
+  drawChoices();
+}
+
+function drawChoices(){
+  const box=$("choices"); box.innerHTML="";
+  cur.opts.forEach((o,i)=>{
+    const b=document.createElement("button");
+    b.className="ch"+(wrongSet.includes(i)?" bad":"");
+    b.innerHTML='<span class="k">'+(i+1)+'</span>'+o.t;
+    b.onclick=()=>answer(i);
+    box.appendChild(b);
+  });
+}
+
+function answer(i){
+  if(state!=="answer"||wrongSet.includes(i)||i>=cur.opts.length) return;
+  if(cur.opts[i].right){
+    const color=who===0?"#e63946":"#2a9df4";
+    scores[who]+=SETTINGS.pointsPerRight;
+    streaks[1-who]=0; streaks[who]++;
+    let text="Yes! "+ANIMALS[avatars[who]].emoji+" Player "+(who+1)+" gets a point!";
+    sndRight(); animalSound(avatars[who],.3);
+    burst(color,30);
+    if(streaks[who]>=SETTINGS.streakNeeded){
+      scores[who]+=SETTINGS.streakBonus; streaks[who]=0;
+      text="\u{1F525} "+SETTINGS.streakNeeded+" in a row! Bonus point!";
+      sndBonus(); burst("#ffe14d",60);
+    }
+    updateScore(); bump(who);
+    reveal(text,false);
+  } else {
+    wrongSet.push(i); sndWrong();
+    if(SETTINGS.shakeOnWrong) shake();
+    wrongFor();
+  }
+}
+
+function wrongFor(){
+  streaks[who]=0; updateScore();
+  const other=1-who;
+  if(!tried.includes(other)){
+    who=other; tried.push(other); timer=timerMax=SETTINGS.answerSeconds;
+    setActive(who);
+    $("msg").textContent="Oops! Player "+(who+1)+", your turn!";
+    drawChoices();
+  } else {
+    reveal("Nobody got it. Right answer shown.",true);
+  }
+}
+
+function reveal(text,requeue){
+  state="reveal"; timer=timerMax=SETTINGS.revealSeconds;
+  $("msg").textContent=text;
+  const box=$("choices"); box.innerHTML="";
+  cur.opts.forEach((o,i)=>{
+    const b=document.createElement("button");
+    b.className="ch"+(o.right?" good":" bad");
+    b.innerHTML='<span class="k">'+(i+1)+'</span>'+o.t; box.appendChild(b);
+  });
+  if(requeue){
+    const pos=Math.min(SETTINGS.retryAfter,queue.length);
+    queue.splice(pos,0,cur.qi);
+  }
+}
+
+function finish(){
+  state="end";
+  const w=scores[0]>=SETTINGS.winScore?0:1;
+  store.set("wins"+(w+1),store.get("wins"+(w+1))+1);
+  $("endText").textContent=ANIMALS[avatars[w]].emoji+" Player "+(w+1)+" wins!";
+  $("endSub").textContent="Final score "+scores[0]+" to "+scores[1];
+  $("end").classList.remove("hide");
+  sndWin(); burst("#ffe14d",120); showWins();
+}
+
+function shake(){ const g=$("game"); g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake"); }
+
+// ===== particles =====
+const cv=$("fx"), cx=cv.getContext("2d"); let parts=[];
+function resize(){ cv.width=cv.clientWidth; cv.height=cv.clientHeight; }
+window.addEventListener("resize",resize);
+function burst(color,n){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, s=100+Math.random()*350;
+    parts.push({x:cv.width/2,y:cv.height/2,vx:Math.cos(a)*s,vy:Math.sin(a)*s-100,life:1,c:Math.random()<.5?color:"#ffe14d"});
+  }
+}
+
+// ===== input =====
+window.addEventListener("keydown",e=>{
+  audio();
+  if(e.repeat) return;
+  const k=e.key.toLowerCase();
+  if(state==="title"&&(k===" "||k==="enter")){ e.preventDefault(); showPick(); return; }
+  if(state==="end"&&(k===" "||k==="enter")){ e.preventDefault(); showPick(); return; }
+  if(state==="pick"){
+    if(k==="a") cycle(0);
+    else if(k==="l") cycle(1);
+    else if(k==="1"||k==="2"||k==="3") setLevel(+k-1);
+    else if(k===" "||k==="enter"){ e.preventDefault(); newGame(); }
+    return;
+  }
+  if(k==="a") buzz(0);
+  else if(k==="l") buzz(1);
+  else if(k==="1"||k==="2"||k==="3") answer(+k-1);
+});
+$("startBtn").onclick=()=>{audio();showPick();};
+$("goBtn").onclick=()=>{audio();newGame();};
+$("againBtn").onclick=()=>{audio();showPick();};
+$("b1").onclick=()=>{audio();buzz(0);};
+$("b2").onclick=()=>{audio();buzz(1);};
+
+// ===== main loop =====
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000); last=now;
+  if(state==="buzz"||state==="answer"||state==="reveal"){
+    timer-=dt;
+    $("fill").style.width=Math.max(0,timer/timerMax*100)+"%";
+    $("fill").style.background = state==="reveal"?"#3ddc84":(timer<3?"#e63946":"#ffe14d");
+    if(timer<=0){
+      if(state==="buzz"){ reveal("Too slow! Here is the answer.",true); }
+      else if(state==="answer"){ sndWrong(); wrongFor(); }
+      else if(state==="reveal"){
+        if(scores[0]>=SETTINGS.winScore||scores[1]>=SETTINGS.winScore) finish(); else nextQuestion();
+      }
+    }
+  }
+  cx.clearRect(0,0,cv.width,cv.height);
+  parts=parts.filter(p=>p.life>0);
+  for(const p of parts){
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=500*dt; p.life-=dt*.8;
+    cx.globalAlpha=Math.max(0,p.life); cx.fillStyle=p.c; cx.fillRect(p.x,p.y,7,7);
+  }
+  cx.globalAlpha=1;
+  requestAnimationFrame(loop);
+}
+level=Math.min(2,store.get("level"));
+resize(); showWins(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
