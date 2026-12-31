@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.160.0/; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Animal Homes</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#12263a;font-family:"Trebuchet MS",Arial,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,30,50,.88);color:#fff;text-align:center;padding:12px;box-sizing:border-box}
+.screen h1{font-size:clamp(30px,8vw,64px);margin:0 0 4px;color:#ffe066}
+.screen p{font-size:clamp(15px,3vw,22px);margin:6px 0;max-width:560px}
+.big{font-size:clamp(22px,5vw,34px);font-weight:bold;padding:12px 40px;margin-top:14px;border:none;border-radius:40px;background:#4cd964;color:#06310f;cursor:pointer;box-shadow:0 6px 0 #2a9a3d}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #2a9a3d}
+.hidden{display:none}
+#muteBtn{position:fixed;top:44px;left:8px;z-index:10;width:44px;height:44px;font-size:22px;border:none;border-radius:50%;background:rgba(255,255,255,.85);cursor:pointer;padding:0;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="muteBtn" title="Sound on/off (M)">🔊</button>
+<div id="title" class="screen">
+  <div style="font-size:clamp(40px,10vw,80px)">🐻‍❄️🐪🦜🐠</div>
+  <h1>Animal Homes</h1>
+  <p>By Bowden</p>
+  <p>Read the fun fact, then drag each animal to its home, or just tap a home. Keys 1 to 6 work too.</p>
+  <button class="big" id="startBtn">Start</button>
+</div>
+<div id="end" class="screen hidden">
+  <div id="endEmoji" style="font-size:clamp(40px,10vw,80px)">🎉</div>
+  <h1 id="endTitle">You did it!</h1>
+  <p id="endText"></p>
+  <button class="big" id="againBtn">Play Again</button>
+</div>
+<script>
+// ====== SETTINGS: change these numbers to change the game ======
+const SETTINGS = {
+  animalsPerGame: 10,   // how many animals you must get right to win
+  lives: 3,             // how many wrong answers you are allowed
+  pointsPerRight: 10,   // points for each right answer
+  streakBonus: 5,       // extra points for each right answer in a row
+  introTime: 4,         // seconds we show the first fun fact (tap or press a key to skip)
+  danceTime: 2.8,       // seconds the animal acts out its move after a right answer
+  wrongTime: 2.4,       // seconds we show the right home after a mistake
+  comeBackAfter: 3,     // a missed animal returns after this many others
+  speakNames: true,     // say the animal name and facts out loud
+  answerTime: 5,        // seconds you have to pick a home before a math problem shows up
+  mathBiggest: 10,      // the biggest number used in the math problems
+  shakeAmount: 12,      // how hard the screen shakes on a mistake
+  volume: 0.25          // loudness of the sounds (0 to 1)
+};
+// ===============================================================
+
+const HOMES = [
+  {name:'Ocean', emoji:'🌊', c1:'#2aa7e8', c2:'#0b4f9c', deco:['🌊','🐚','🫧','🌊','🪸']},
+  {name:'Desert', emoji:'🏜️', c1:'#f7d070', c2:'#d98a2b', deco:['🌵','☀️','🌵','🪨','🌵']},
+  {name:'Jungle', emoji:'🌴', c1:'#5fd35f', c2:'#14732f', deco:['🌴','🌿','🌺','🌿','🌴']},
+  {name:'Arctic', emoji:'❄️', c1:'#e6f6ff', c2:'#8ec5e8', deco:['❄️','🧊','❄️','🏔️','❄️']},
+  {name:'Farm', emoji:'🌾', c1:'#b9e07a', c2:'#5a9e3a', deco:['🌾','🌻','🥕','🌾','🌻']},
+  {name:'Savanna', emoji:'🌳', c1:'#e8d56a', c2:'#9a9a2e', deco:['🌳','🌾','☀️','🌿','🌳']}
+];
+// h = home number, m = how it moves, hint = fun fact shown first, f = fun fact shown after a right answer
+const ANIMALS = [
+  {n:'Fish',e:'🐠',h:0,m:'swim',easy:1,hint:'Most fish have scales and use fins to swim.',f:'Fish breathe underwater with gills.'},
+  {n:'Octopus',e:'🐙',h:0,m:'swim',hint:'An octopus can squeeze through tiny gaps.',f:'An octopus has three hearts.'},
+  {n:'Dolphin',e:'🐬',h:0,m:'swim',hint:'Dolphins sleep with half their brain awake.',f:'Dolphins talk with clicks and whistles.'},
+  {n:'Shark',e:'🦈',h:0,m:'swim',hint:'Sharks have been around longer than dinosaurs.',f:'Sharks have bendy skeletons made of cartilage.'},
+  {n:'Blue Whale',e:'🐋',h:0,m:'swim',hint:'A blue whale can be longer than two school buses.',f:'Blue whales are the biggest animals ever.'},
+  {n:'Sea Turtle',e:'🐢',h:0,m:'swim',hint:'Sea turtles have flippers instead of feet.',f:'Sea turtles come ashore to lay eggs.'},
+  {n:'Camel',e:'🐪',h:1,m:'walk',easy:1,hint:'Camels have long eyelashes that keep sand out.',f:'A camel hump stores fat, not water.'},
+  {n:'Scorpion',e:'🦂',h:1,m:'crawl',hint:'Scorpions have eight legs and a tail with a stinger.',f:'Scorpions glow under a special blue light.'},
+  {n:'Desert Lizard',e:'🦎',h:1,m:'crawl',hint:'Some lizards can drop their tails to escape.',f:'Lizards rest on warm rocks to heat up.'},
+  {n:'Parrot',e:'🦜',h:2,m:'fly',hint:'Parrots have bright feathers and strong curved beaks.',f:'Parrots can copy sounds they hear.'},
+  {n:'Monkey',e:'🐒',h:2,m:'swing',easy:1,hint:'Many monkeys have long tails that help them balance.',f:'Monkeys climb and swing in tall trees.'},
+  {n:'Sloth',e:'🦥',h:2,m:'sloth',hint:'Sloths can hang upside down for a long time.',f:'Sloths move very slowly in the trees.'},
+  {n:'Gorilla',e:'🦍',h:2,m:'walk',hint:'Gorillas live in family groups led by a big silverback.',f:'Gorillas are gentle and eat mostly plants.'},
+  {n:'Jaguar',e:'🐆',h:2,m:'walk',hint:'Jaguars have a very strong bite.',f:'Jaguars are strong swimmers.'},
+  {n:'Polar Bear',e:'🐻‍❄️',h:3,m:'walk',easy:1,hint:'Polar bears are the biggest bears on land.',f:'Polar bears have black skin under their fur.'},
+  {n:'Reindeer',e:'🦌',h:3,m:'gallop',hint:'Reindeer have wide hooves that work like snowshoes.',f:'Reindeer grow new antlers every year.'},
+  {n:'Arctic Fox',e:'🦊',h:3,m:'hop',hint:'Arctic foxes have fluffy tails to keep warm.',f:'Arctic foxes turn white in winter.'},
+  {n:'Snowy Owl',e:'🦉',h:3,m:'fly',hint:'Snowy owls can turn their heads almost all the way around.',f:'Snowy owls hunt on the cold Arctic tundra.'},
+  {n:'Cow',e:'🐄',h:4,m:'walk',easy:1,hint:'A cow has a stomach with four parts.',f:'Cows give us milk, and they live on farms.'},
+  {n:'Pig',e:'🐖',h:4,m:'walk',hint:'Pigs are very smart animals.',f:'Pigs roll in mud to stay cool.'},
+  {n:'Chicken',e:'🐔',h:4,m:'hop',hint:'Chickens can see in color.',f:'Hens lay eggs on the farm, and roosters crow in the morning.'},
+  {n:'Horse',e:'🐴',h:4,m:'gallop',hint:'Horses can sleep standing up.',f:'Baby horses can stand soon after they are born.'},
+  {n:'Sheep',e:'🐑',h:4,m:'hop',hint:'Sheep have thick wool that keeps them warm.',f:'Farmers shear sheep to get wool for warm clothes.'},
+  {n:'Lion',e:'🦁',h:5,m:'gallop',easy:1,hint:'Lions live in groups called prides.',f:'A lion roar can be heard from miles away.'},
+  {n:'Giraffe',e:'🦒',h:5,m:'walk',hint:'Giraffes have long dark purple tongues.',f:'Giraffes reach leaves at the tops of tall trees.'},
+  {n:'Zebra',e:'🦓',h:5,m:'gallop',hint:'Every zebra has its own stripe pattern.',f:'Zebras live in herds on grassy savannas.'},
+  {n:'Rhino',e:'🦏',h:5,m:'walk',hint:'A rhino horn is made of keratin, like your fingernails.',f:'Rhinos love to roll in mud on the grassy plains.'}
+];
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){
+  dpr = window.devicePixelRatio||1;
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W*dpr; cv.height = H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize); resize();
+
+// ---- sound ----
+let ac=null, master=null;
+let muted=false;
+try{ muted=localStorage.getItem('AnimalHomes_muted')==='1'; }catch(e){}
+function initAudio(){
+  try{
+    if(!ac){
+      ac = new (window.AudioContext||window.webkitAudioContext)();
+      master = ac.createGain();
+      master.gain.value = muted?0:1;
+      master.connect(ac.destination);
+    }
+    if(ac.state==='suspended') ac.resume();
+  }catch(e){}
+}
+// soft bell-like note: a smooth sine plus a quiet higher sine, warmed by a filter
+function tone(freq,start,dur,type,vol){
+  if(!ac||!master) return;
+  const t=ac.currentTime+start;
+  const g=ac.createGain(), lp=ac.createBiquadFilter();
+  lp.type='lowpass'; lp.frequency.value=2200; lp.Q.value=0.5;
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime((vol||1)*SETTINGS.volume,t+0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  g.connect(lp); lp.connect(master);
+  [[1,1],[2,0.25]].forEach(p=>{
+    const o=ac.createOscillator(), og=ac.createGain();
+    o.type='sine'; o.frequency.value=freq*p[0];
+    og.gain.value=p[1];
+    o.connect(og); og.connect(g);
+    o.start(t); o.stop(t+dur+0.05);
+  });
+}
+function sndPick(){ tone(660,0,0.12,'sine',0.6); }
+function sndRight(){ [523,659,784,1047].forEach((f,i)=>tone(f,i*0.09,0.45,'sine')); }
+function sndWrong(){ tone(294,0,0.3,'sine',0.8); tone(233,0.2,0.45,'sine',0.8); }
+function sndWin(){ [523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,i*0.12,0.5,'sine')); }
+function sndLose(){ [392,330,262,220].forEach((f,i)=>tone(f,i*0.22,0.5,'sine',0.8)); }
+function pickVoice(){
+  try{
+    const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));
+    return vs.find(v=>/natural|neural/i.test(v.name))
+      || vs.find(v=>/google us english|samantha|google uk english female/i.test(v.name))
+      || vs.find(v=>/google/i.test(v.name))
+      || vs[0] || null;
+  }catch(e){ return null; }
+}
+function say(t){
+  if(!SETTINGS.speakNames||muted) return;
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t);
+    const v=pickVoice(); if(v) u.voice=v;
+    u.rate=0.9; u.pitch=1.15; u.volume=0.9;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+// ---- state ----
+const BEST_KEY='AnimalHomes_best';
+let state='title'; // title, play, over
+let queue=[], cur=null, phase='idle', pt=0; // phases: intro, idle, dance, wrong, math
+let score=0, lives=3, right=0, streak=0, best=0, msg='', msgColor='#fff', flashHome=-1, shake=0;
+let an={x:0,y:0,rot:0,sc:1,flip:1,bx:0,by:0};
+let dragging=false, dragDX=0, dragDY=0, hoverHome=-1, ptr={x:0,y:0};
+let parts=[];
+try{ best = parseInt(localStorage.getItem(BEST_KEY))||0; }catch(e){}
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+function buildQueue(){
+  const easy=shuffle(ANIMALS.filter(a=>a.easy));
+  const rest=shuffle(ANIMALS.filter(a=>!a.easy));
+  const all=easy.concat(rest);
+  return all.slice(0,Math.min(SETTINGS.animalsPerGame,all.length));
+}
+
+function startGame(){
+  initAudio();
+  queue=buildQueue(); score=0; lives=SETTINGS.lives; right=0; streak=0; parts=[]; shake=0;
+  state='play';
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('end').classList.add('hidden');
+  nextAnimal();
+}
+
+function layout(){
+  const n=HOMES.length;
+  const gap=Math.max(6,W*0.012);
+  const pw=(W-gap*(n+1))/n;
+  const ph=Math.min(H*0.38,260);
+  const py=H-ph-gap;
+  const panels=[];
+  for(let i=0;i<n;i++) panels.push({x:gap+i*(pw+gap),y:py,w:pw,h:ph});
+  const size=Math.max(56,Math.min(H*0.24,130,W*0.2));
+  const hx=W/2, hy=(py+10)/2;
+  return {panels,size,hx,hy,py};
+}
+
+function nextAnimal(){
+  if(right>=SETTINGS.animalsPerGame || queue.length===0){ endGame(true); return; }
+  cur=queue.shift();
+  const L=layout();
+  an.x=L.hx; an.y=L.hy-120; an.rot=0; an.sc=0.2; an.flip=1;
+  timeLeft=SETTINGS.answerTime; math=null; mathMsg='';
+  phase='intro'; pt=0; msg='Fun fact: '+cur.hint; msgColor='#ffe066'; flashHome=-1; dragging=false; hoverHome=-1;
+  say(cur.n+'. '+cur.hint);
+}
+function startIdle(){
+  if(phase!=='intro') return;
+  phase='idle'; pt=0; timeLeft=SETTINGS.answerTime;
+  msg='Where does the '+cur.n+' live?'; msgColor='#fff';
+}
+
+function endGame(win){
+  state='over';
+  let isBest=false;
+  if(score>best){ best=score; isBest=true; try{localStorage.setItem(BEST_KEY,String(best));}catch(e){} }
+  document.getElementById('endEmoji').textContent = win?'🎉':'🤗';
+  document.getElementById('endTitle').textContent = win?'You did it!':'Nice try!';
+  document.getElementById('endText').textContent = (win?'Every animal found its home! ':'You got '+right+' animals home. ')+'Score: '+score+'. Best: '+best+(isBest?' - a new record!':'');
+  document.getElementById('end').classList.remove('hidden');
+  if(win) sndWin(); else sndLose();
+}
+
+function addParts(x,y,chars,n){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, s=80+Math.random()*220;
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-120,life:0.9+Math.random()*0.6,ch:chars[Math.floor(Math.random()*chars.length)],sz:16+Math.random()*16});
+  }
+}
+
+function judge(home){
+  if(phase!=='idle') return;
+  dragging=false; hoverHome=-1;
+  const L=layout(); const p=L.panels[home];
+  if(home===cur.h){
+    phase='dance'; pt=0; streak++; right++;
+    an.bx=an.x; an.by=an.y;
+    score+=SETTINGS.pointsPerRight+SETTINGS.streakBonus*(streak-1);
+    msg='Yes! '+cur.f; msgColor='#b6ff9e'; flashHome=home;
+    sndRight();
+    say(cur.f);
+    addParts(p.x+p.w/2,p.y+p.h/2,['⭐','💖','✨','🎉'],26);
+  } else {
+    phase='wrong'; pt=0; streak=0; lives--;
+    msg='Not quite! The '+cur.n+' lives in the '+HOMES[cur.h].name+'.'; msgColor='#ffd0d0'; flashHome=cur.h;
+    shake=SETTINGS.shakeAmount; sndWrong();
+  }
+}
+
+// how each kind of animal moves in its new home
+function motion(type,t,p){
+  const w=p.w;
+  switch(type){
+    case 'swim':  return {dx:Math.sin(t*4)*w*0.3, dy:Math.sin(t*8)*6, rot:Math.sin(t*8)*0.15, flip:Math.cos(t*4)>0?-1:1};
+    case 'crawl': return {dx:Math.sin(t*2.5)*w*0.25, dy:Math.abs(Math.sin(t*10))*3, rot:Math.sin(t*10)*0.06, flip:Math.cos(t*2.5)>0?-1:1};
+    case 'hop':   return {dx:Math.sin(t*2)*w*0.15, dy:-Math.abs(Math.sin(t*7))*Math.min(45,p.h*0.22), rot:Math.sin(t*7)*0.1, flip:Math.cos(t*2)>0?-1:1};
+    case 'fly':   return {dx:Math.sin(t*3)*w*0.3, dy:Math.cos(t*6)*12-10, rot:Math.sin(t*6)*0.2, flip:Math.cos(t*3)>0?-1:1};
+    case 'swing': return {dx:Math.sin(t*4)*w*0.2, dy:-Math.abs(Math.sin(t*4))*18, rot:Math.sin(t*4)*0.5, flip:1};
+    case 'gallop':return {dx:Math.sin(t*3)*w*0.3, dy:-Math.abs(Math.sin(t*12))*14, rot:Math.sin(t*12)*0.1, flip:Math.cos(t*3)>0?-1:1};
+    case 'sloth': return {dx:Math.sin(t*1)*w*0.1, dy:0, rot:Math.sin(t*1.5)*0.25, flip:1};
+    default:      return {dx:Math.sin(t*2.5)*w*0.22, dy:-Math.abs(Math.sin(t*9))*7, rot:Math.sin(t*9)*0.07, flip:Math.cos(t*2.5)>0?-1:1};
+  }
+}
+
+let timeLeft=0, math=null, mathMsg='';
+function startMath(){
+  const B=SETTINGS.mathBiggest;
+  let a=1+Math.floor(Math.random()*B), b=1+Math.floor(Math.random()*B), op='+';
+  if(Math.random()<0.5){ op='-'; if(b>a){const t=a;a=b;b=t;} }
+  const ans=op==='+'?a+b:a-b;
+  const opts=[ans];
+  let guard=0;
+  while(opts.length<3&&guard++<50){
+    const w=ans+(Math.floor(Math.random()*7)-3);
+    if(w>=0&&!opts.includes(w)) opts.push(w);
+  }
+  let k=1; while(opts.length<3){ if(!opts.includes(ans+k)) opts.push(ans+k); k++; }
+  shuffle(opts);
+  math={a,b,op,ans,opts};
+}
+function mathBoxes(){
+  const L=layout();
+  const bx=W*0.05, bw=W*0.9, by=36, bh=Math.max(120,L.py-46);
+  const w=Math.min(130,bw/4), h=Math.min(64,bh*0.35), gap=Math.min(24,w*0.25);
+  const total=3*w+2*gap, sx=W/2-total/2, y=by+bh*0.58;
+  const btns=[0,1,2].map(i=>({x:sx+i*(w+gap),y,w,h}));
+  return {bx,by,bw,bh,btns};
+}
+function mathPick(i){
+  if(!math||phase!=='math') return;
+  if(math.opts[i]===math.ans){
+    sndRight();
+    phase='idle'; pt=0; timeLeft=SETTINGS.answerTime;
+    msg='Great math! Now find the home for the '+cur.n+'.'; msgColor='#b6ff9e';
+    addParts(an.x,an.y,['⭐','✨'],18);
+  } else {
+    sndWrong(); shake=SETTINGS.shakeAmount*0.5;
+    startMath(); mathMsg='Not quite. Try this one!';
+  }
+}
+function homeAt(x,y){
+  const L=layout();
+  for(let i=0;i<HOMES.length;i++){ const p=L.panels[i]; if(x>=p.x&&x<=p.x+p.w&&y>=p.y-20&&y<=p.y+p.h) return i; }
+  return -1;
+}
+
+// ---- input ----
+cv.addEventListener('pointerdown',e=>{
+  if(state==='play'&&phase==='intro'){ startIdle(); return; }
+  if(state==='play'&&phase==='math'){
+    const r0=cv.getBoundingClientRect(); const mx=e.clientX-r0.left, my=e.clientY-r0.top;
+    const mb=mathBoxes();
+    mb.btns.forEach((b,i)=>{ if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h) mathPick(i); });
+    return;
+  }
+  if(state!=='play'||phase!=='idle') return;
+  const r=cv.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top;
+  const L=layout();
+  if(Math.hypot(x-an.x,y-an.y)<L.size*0.8){
+    dragging=true; dragDX=an.x-x; dragDY=an.y-y; ptr.x=x; ptr.y=y;
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}
+    sndPick();
+  } else {
+    const hh=homeAt(x,y);
+    if(hh>=0) judge(hh);
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  const r=cv.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top;
+  ptr.x=x; ptr.y=y; an.x=x+dragDX; an.y=y+dragDY;
+  hoverHome=homeAt(an.x,an.y);
+});
+function release(){
+  if(!dragging) return;
+  dragging=false;
+  const h=homeAt(an.x,an.y);
+  hoverHome=-1;
+  if(h>=0) judge(h);
+}
+cv.addEventListener('pointerup',release);
+cv.addEventListener('pointercancel',release);
+window.addEventListener('keydown',e=>{
+  if(state==='title'&&(e.key==='Enter'||e.key===' ')){ startGame(); return; }
+  if(state==='over'&&e.key==='Enter'){ startGame(); return; }
+  if(state==='play'&&phase==='intro'&&((e.key>='1'&&e.key<='6')||e.key===' '||e.key==='Enter')){ startIdle(); return; }
+  if(state==='play'&&phase==='math'&&e.key>='1'&&e.key<='3'){ mathPick(parseInt(e.key)-1); return; }
+  if(state==='play'&&phase==='idle'&&e.key>='1'&&e.key<='6'){ const k=parseInt(e.key)-1; if(k<HOMES.length) judge(k); }
+});
+document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('againBtn').addEventListener('click',startGame);
+const muteBtn=document.getElementById('muteBtn');
+function showMute(){ muteBtn.textContent=muted?'🔇':'🔊'; }
+function toggleMute(){
+  muted=!muted;
+  try{ localStorage.setItem('AnimalHomes_muted',muted?'1':'0'); }catch(e){}
+  if(master) master.gain.value=muted?0:1;
+  if(muted){ try{speechSynthesis.cancel();}catch(e){} }
+  showMute();
+}
+muteBtn.addEventListener('click',e=>{ initAudio(); toggleMute(); muteBtn.blur(); });
+window.addEventListener('keydown',e=>{ if(e.key==='m'||e.key==='M') toggleMute(); });
+showMute();
+
+// ---- update ----
+function update(dt){
+  const L=layout();
+  if(state!=='play'){ return; }
+  pt+=dt;
+  if(phase==='idle'||phase==='intro'){
+    if(!dragging){
+      an.x+=(L.hx-an.x)*Math.min(1,dt*10);
+      an.y+=((L.hy+Math.sin(performance.now()/400)*6)-an.y)*Math.min(1,dt*10);
+    }
+    an.sc+=(1-an.sc)*Math.min(1,dt*8);
+    an.rot=dragging?Math.sin(performance.now()/90)*0.1:Math.sin(performance.now()/500)*0.05;
+    if(phase==='intro'){
+      if(pt>=SETTINGS.introTime) startIdle();
+    } else {
+      timeLeft-=dt;
+      if(timeLeft<=0){
+        timeLeft=0; dragging=false; hoverHome=-1;
+        an.x=L.hx; an.y=L.hy; an.sc=1; an.rot=0;
+        phase='math'; startMath(); mathMsg='Time is up! Solve this to try again.';
+      }
+    }
+  } else if(phase==='dance'){
+    const p=L.panels[cur.h];
+    const tx=p.x+p.w/2, ty=p.y+p.h*0.58;
+    an.bx+=(tx-an.bx)*Math.min(1,dt*12); an.by+=(ty-an.by)*Math.min(1,dt*12);
+    const mo=motion(cur.m,pt,p);
+    an.x=an.bx+mo.dx; an.y=an.by+mo.dy; an.rot=mo.rot; an.flip=mo.flip;
+    an.sc=Math.min(1,p.w*0.7/L.size);
+    if(Math.random()<dt*10) addParts(an.x,an.y-20,['💖','⭐','🎵'],1);
+    if(pt>=SETTINGS.danceTime) nextAnimal();
+  } else if(phase==='wrong'){
+    an.x+=(L.hx-an.x)*Math.min(1,dt*6); an.y+=(L.hy-an.y)*Math.min(1,dt*6);
+    an.rot=Math.sin(pt*30)*0.15*Math.max(0,1-pt);
+    an.sc=1; an.flip=1;
+    if(pt>=SETTINGS.wrongTime){
+      queue.splice(Math.min(SETTINGS.comeBackAfter,queue.length),0,cur);
+      if(lives<=0){ endGame(false); } else nextAnimal();
+    }
+  }
+  for(let i=parts.length-1;i>=0;i--){
+    const q=parts[i]; q.life-=dt; q.vy+=400*dt; q.x+=q.vx*dt; q.y+=q.vy*dt;
+    if(q.life<=0) parts.splice(i,1);
+  }
+  shake=Math.max(0,shake-dt*30);
+}
+
+// ---- draw ----
+function drawPanel(i,p,t){
+  const h=HOMES[i];
+  drawScene(i,p,t);
+  // decorations
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const ds=Math.max(16,Math.min(p.w*0.28,40));
+  ctx.font=ds+'px serif';
+  const pos=[[0.2,0.3],[0.75,0.25],[0.5,0.75],[0.15,0.8],[0.85,0.78]];
+  ctx.globalAlpha=0.75;
+  h.deco.forEach((d,k)=>{ ctx.fillText(d,p.x+p.w*pos[k][0],p.y+p.h*pos[k][1]+Math.sin(t/700+k*2)*3); });
+  ctx.globalAlpha=1;
+  // label
+  const lbl=(i+1)+' '+h.name;
+  const fs=Math.max(9,Math.min(24,p.w*0.95/(lbl.length*0.6)));
+  ctx.font='bold '+fs+'px "Trebuchet MS",Arial';
+  ctx.fillStyle=i===3?'#0b3b5c':'#fff';
+  ctx.strokeStyle=i===3?'rgba(255,255,255,.0)':'rgba(0,0,0,.35)'; ctx.lineWidth=4;
+  ctx.strokeText(lbl,p.x+p.w/2,p.y+fs*0.9); ctx.fillText(lbl,p.x+p.w/2,p.y+fs*0.9);
+  // highlights
+  if(hoverHome===i){ ctx.strokeStyle='#fff'; ctx.lineWidth=6; rr(p.x,p.y,p.w,p.h,16); ctx.stroke(); }
+  if(flashHome===i&&(phase==='wrong'||phase==='dance')){
+    const a=0.5+0.5*Math.sin(t/120);
+    ctx.strokeStyle=phase==='dance'?'rgba(120,255,120,'+a+')':'rgba(255,240,80,'+a+')';
+    ctx.lineWidth=8; rr(p.x,p.y,p.w,p.h,16); ctx.stroke();
+  }
+}
+const SKY=[['#8fdcff','#0b4f9c'],['#ffe9a8','#f0b24a'],['#9fe0a0','#14732f'],['#f4fbff','#a9d4ee'],['#a8dcff','#d6f0a0'],['#ffb870','#f2e08a']];
+function hill(p,base,amp,freq,ph,color){
+  ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(p.x,p.y+p.h);
+  for(let k=0;k<=20;k++){
+    const x=p.x+p.w*k/20;
+    ctx.lineTo(x,p.y+p.h*base+Math.sin(k/20*freq*Math.PI*2+ph)*p.h*amp);
+  }
+  ctx.lineTo(p.x+p.w,p.y+p.h); ctx.closePath(); ctx.fill();
+}
+function drawScene(i,p,t){
+  ctx.save();
+  rr(p.x,p.y,p.w,p.h,16); ctx.clip();
+  const g=ctx.createLinearGradient(0,p.y,0,p.y+p.h);
+  g.addColorStop(0,SKY[i][0]); g.addColorStop(1,SKY[i][1]);
+  ctx.fillStyle=g; ctx.fillRect(p.x,p.y,p.w,p.h);
+  const X=f=>p.x+p.w*f, Y=f=>p.y+p.h*f;
+  if(i===0){
+    ctx.fillStyle='rgba(255,255,255,.14)';
+    for(let k=0;k<3;k++){
+      const sx=X(0.2+k*0.3)+Math.sin(t/1500+k)*6;
+      ctx.beginPath(); ctx.moveTo(sx,p.y); ctx.lineTo(sx+p.w*0.12,p.y); ctx.lineTo(sx+p.w*0.3,p.y+p.h); ctx.lineTo(sx+p.w*0.1,p.y+p.h); ctx.closePath(); ctx.fill();
+    }
+    hill(p,0.88,0.03,2,0,'#d9c48a');
+    ctx.fillStyle='rgba(255,255,255,.35)';
+    for(let k=0;k<6;k++){
+      const by=p.y+p.h-((t/30*(0.6+k%3*0.3)+k*41)%p.h);
+      ctx.beginPath(); ctx.arc(X(0.12+k*0.15)+Math.sin(t/400+k)*4,by,2+k%3*1.5,0,Math.PI*2); ctx.fill();
+    }
+  } else if(i===1){
+    ctx.fillStyle='#fff6bf'; ctx.beginPath(); ctx.arc(X(0.72),Y(0.3),Math.min(p.w,p.h)*0.13,0,Math.PI*2); ctx.fill();
+    hill(p,0.62,0.05,1,0,'#ebb860');
+    hill(p,0.78,0.05,1.5,2,'#d49a45');
+    hill(p,0.92,0.03,2,1,'#bb8236');
+  } else if(i===2){
+    ctx.fillStyle='#5b3a1e';
+    for(let k=0;k<3;k++) ctx.fillRect(X(0.12+0.33*k),p.y,p.w*0.09,p.h);
+    ctx.fillStyle='#1f8a3a';
+    for(let k=0;k<4;k++){ ctx.beginPath(); ctx.ellipse(X(0.1+k*0.27),Y(0.08),p.w*0.2,p.h*0.1,0,0,Math.PI*2); ctx.fill(); }
+    ctx.strokeStyle='#2fae4c'; ctx.lineWidth=3;
+    for(let k=0;k<3;k++){ const vx=X(0.25+k*0.25); ctx.beginPath(); ctx.moveTo(vx,p.y); ctx.lineTo(vx+Math.sin(t/900+k)*4,Y(0.3+k*0.05)); ctx.stroke(); }
+    hill(p,0.84,0.03,2,0,'#0e5a24');
+    ctx.fillStyle='#145f2a';
+    for(let k=0;k<3;k++){ ctx.beginPath(); ctx.ellipse(X(0.2+k*0.3),Y(0.9),p.w*0.14,p.h*0.05,0.3,0,Math.PI*2); ctx.fill(); }
+  } else if(i===3){
+    ctx.fillStyle='#9cc3de';
+    ctx.beginPath(); ctx.moveTo(X(-0.05),Y(0.75)); ctx.lineTo(X(0.3),Y(0.3)); ctx.lineTo(X(0.65),Y(0.75)); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(X(0.4),Y(0.75)); ctx.lineTo(X(0.75),Y(0.4)); ctx.lineTo(X(1.1),Y(0.75)); ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.moveTo(X(0.2),Y(0.42)); ctx.lineTo(X(0.3),Y(0.3)); ctx.lineTo(X(0.4),Y(0.42)); ctx.fill();
+    hill(p,0.72,0.04,1,0,'#ffffff');
+    hill(p,0.86,0.03,1.5,1,'#d6ecf8');
+    ctx.fillStyle='rgba(255,255,255,.95)';
+    for(let k=0;k<9;k++){
+      const fy=p.y+((t/40*(0.5+k%3*0.3)+k*37)%p.h);
+      ctx.beginPath(); ctx.arc(X(0.08+k*0.11)+Math.sin(t/500+k)*5,fy,2.2,0,Math.PI*2); ctx.fill();
+    }
+  } else if(i===4){
+    hill(p,0.58,0.06,1,0,'#86c653');
+    const bx=X(0.58), by=Y(0.42), bw=p.w*0.32, bh=p.h*0.2;
+    ctx.fillStyle='#b8322a'; ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle='#7d1f1a'; ctx.beginPath(); ctx.moveTo(bx-bw*0.08,by); ctx.lineTo(bx+bw/2,by-bh*0.6); ctx.lineTo(bx+bw*1.08,by); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.fillRect(bx+bw*0.35,by+bh*0.35,bw*0.3,bh*0.65);
+    hill(p,0.8,0.04,1.5,1,'#5a9e3a');
+    ctx.fillStyle='#e9d9b0';
+    for(let k=0;k<6;k++) ctx.fillRect(X(0.06+k*0.17),Y(0.86),Math.max(3,p.w*0.03),p.h*0.1);
+    ctx.fillRect(p.x,Y(0.88),p.w,Math.max(2,p.h*0.015));
+  } else {
+    ctx.fillStyle='#fff1b0'; ctx.beginPath(); ctx.arc(X(0.7),Y(0.5),Math.min(p.w,p.h)*0.2,0,Math.PI*2); ctx.fill();
+    hill(p,0.72,0.02,1,0,'#b89a3a');
+    ctx.strokeStyle='#4a3a1a'; ctx.lineWidth=Math.max(3,p.w*0.03);
+    ctx.beginPath(); ctx.moveTo(X(0.28),Y(0.78)); ctx.lineTo(X(0.3),Y(0.5)); ctx.stroke();
+    ctx.fillStyle='#4a5a1e'; ctx.beginPath(); ctx.ellipse(X(0.3),Y(0.48),p.w*0.28,p.h*0.07,0,0,Math.PI*2); ctx.fill();
+    hill(p,0.88,0.03,2,1,'#8a7a24');
+  }
+  ctx.restore();
+}
+function rr(x,y,w,h,r){
+  ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function wrapText(text,x,y,maxW,lh){
+  const words=text.split(' '); let line=''; const lines=[];
+  words.forEach(w=>{ const test=line?line+' '+w:w; if(ctx.measureText(test).width>maxW&&line){lines.push(line);line=w;} else line=test; });
+  lines.push(line);
+  lines.forEach((l,i)=>ctx.fillText(l,x,y+i*lh));
+}
+
+function draw(){
+  const t=performance.now();
+  const L=layout();
+  ctx.save();
+  if(shake>0) ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
+  // sky
+  const sk=ctx.createLinearGradient(0,0,0,H);
+  sk.addColorStop(0,'#2b5d8a'); sk.addColorStop(1,'#12263a');
+  ctx.fillStyle=sk; ctx.fillRect(-20,-20,W+40,H+40);
+
+  if(state==='play'||state==='over'){
+    // HUD
+    const hs=Math.max(14,Math.min(22,W*0.03));
+    ctx.font='bold '+hs+'px "Trebuchet MS",Arial'; ctx.textBaseline='middle';
+    ctx.fillStyle='#fff'; ctx.textAlign='left';
+    ctx.fillText('Score '+score,12,hs+4);
+    ctx.textAlign='center';
+    ctx.fillText(right+' / '+SETTINGS.animalsPerGame,W/2,hs+4);
+    ctx.textAlign='right';
+    let hearts=''; for(let i=0;i<SETTINGS.lives;i++) hearts+=i<lives?'❤️':'🖤';
+    ctx.fillText(hearts,W-12,hs+4);
+    // message
+    ctx.textAlign='center'; ctx.fillStyle=msgColor;
+    const ms=Math.max(14,Math.min(22,W*0.032));
+    ctx.font='bold '+ms+'px "Trebuchet MS",Arial';
+    wrapText(msg,W/2,L.py-ms*2.6,W*0.9,ms*1.2);
+  }
+  for(let i=0;i<HOMES.length;i++) drawPanel(i,L.panels[i],t);
+
+  if(state==='play'&&cur){
+    ctx.save();
+    ctx.translate(an.x,an.y); ctx.rotate(an.rot); ctx.scale(an.sc*an.flip,an.sc);
+    // soft glow so the animal stands out from the scenery
+    const gl=ctx.createRadialGradient(0,0,L.size*0.1,0,0,L.size*0.75);
+    gl.addColorStop(0,'rgba(255,255,255,.35)'); gl.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=gl; ctx.beginPath(); ctx.arc(0,0,L.size*0.75,0,Math.PI*2); ctx.fill();
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0,L.size*0.5,L.size*0.4,L.size*0.1,0,0,Math.PI*2); ctx.fill();
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font=L.size+'px serif';
+    ctx.fillText(cur.e,0,0);
+    ctx.restore();
+  }
+  // timer bar
+  if(state==='play'&&phase==='idle'){
+    const bw=Math.min(W*0.6,420), bx=W/2-bw/2, by=Math.max(14,Math.min(22,W*0.03))*2+12;
+    const f=Math.max(0,timeLeft/SETTINGS.answerTime);
+    ctx.fillStyle='rgba(0,0,0,.35)'; rr(bx,by,bw,12,6); ctx.fill();
+    ctx.fillStyle=f>0.3?'#4cd964':'#ff5a4d';
+    if(f>0){ rr(bx,by,Math.max(12,bw*f),12,6); ctx.fill(); }
+  }
+  // math problem
+  if(state==='play'&&phase==='math'&&math){
+    const mb=mathBoxes();
+    ctx.fillStyle='rgba(20,40,70,.96)'; rr(mb.bx,mb.by,mb.bw,mb.bh,18); ctx.fill();
+    ctx.strokeStyle='#ffe066'; ctx.lineWidth=4; rr(mb.bx,mb.by,mb.bw,mb.bh,18); ctx.stroke();
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#ffe066';
+    const s1=Math.max(14,Math.min(22,W*0.034));
+    ctx.font='bold '+s1+'px "Trebuchet MS",Arial';
+    ctx.fillText(mathMsg,W/2,mb.by+mb.bh*0.14);
+    ctx.fillStyle='#fff';
+    const s2=Math.max(28,Math.min(56,mb.bh*0.25));
+    ctx.font='bold '+s2+'px "Trebuchet MS",Arial';
+    ctx.fillText(math.a+' '+(math.op==='-'?'\u2212':'+')+' '+math.b+' = ?',W/2,mb.by+mb.bh*0.36);
+    mb.btns.forEach((b,i)=>{
+      ctx.fillStyle='#4cd964'; rr(b.x,b.y,b.w,b.h,14); ctx.fill();
+      ctx.fillStyle='#06310f'; ctx.font='bold '+Math.min(36,b.h*0.6)+'px "Trebuchet MS",Arial';
+      ctx.fillText(String(math.opts[i]),b.x+b.w/2,b.y+b.h/2);
+    });
+  }
+  // particles
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  parts.forEach(q=>{ ctx.globalAlpha=Math.max(0,Math.min(1,q.life*1.5)); ctx.font=q.sz+'px serif'; ctx.fillText(q.ch,q.x,q.y); });
+  ctx.globalAlpha=1;
+  ctx.restore();
+}
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

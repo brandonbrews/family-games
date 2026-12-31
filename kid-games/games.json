@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "slug": "buzz-quiz",
+    "title": "Buzz Quiz",
+    "emoji": "🔔",
+    "by": "Bowden and Dad",
+    "about": "Race a friend to buzz in first and answer quiz questions at the level you choose, with a silly animal friend cheering you on.",
+    "date": "2026-12-31"
+  },
+  {
+    "slug": "animal-homes",
+    "title": "Animal Homes",
+    "emoji": "🐻‍❄️",
+    "by": "Bowden",
+    "about": "Read a fun fact about an animal, then drag or tap the home where it lives and watch it move like the real thing.",
+    "date": "2026-12-31"
+  }
+]
