@@ -1,0 +1,2171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://unpkg.com/three@0.160.0/ https://cdn.jsdelivr.net/npm/three@0.160.0/; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Robot Pilot Sky Globe</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050a1e;font-family:system-ui,Arial,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#miniMap{position:fixed;left:10px;top:48px;width:clamp(120px,24vmin,180px);height:auto;border:2px solid #fff;border-radius:8px;background:#000;z-index:3;pointer-events:none;box-shadow:0 2px 6px #000}
+#altMeter{position:fixed;right:10px;top:110px;width:26px;height:clamp(110px,34vh,260px);border:2px solid #fff;border-radius:8px;z-index:3;pointer-events:none;overflow:visible}
+#altFill{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 5px 5px;background:#4fc3f7;opacity:.85}
+#altStorm{position:absolute;left:-6px;right:-6px;height:0;border-top:3px dashed #ffee58}
+#altStormIcon{position:absolute;right:32px;font-size:16px;line-height:16px;margin-bottom:-8px}
+#altTxt{position:absolute;left:-14px;right:-14px;top:-26px;text-align:center;font-size:14px;font-weight:800;text-shadow:0 2px 4px #000}
+.hidden{display:none !important}
+#hud{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:clamp(14px,3.4vmin,24px);font-weight:700;text-shadow:0 2px 4px #000;pointer-events:none}
+#msg{position:fixed;top:16%;left:0;right:0;text-align:center;font-size:clamp(18px,4.5vmin,34px);font-weight:800;text-shadow:0 3px 6px #000;pointer-events:none;padding:0 10px}
+#warn{position:fixed;top:28%;left:0;right:0;text-align:center;font-size:clamp(16px,4vmin,28px);font-weight:800;color:#ffd54f;text-shadow:0 2px 5px #000;pointer-events:none}
+#hint{position:fixed;bottom:calc(10px + var(--tb,0px));left:0;right:0;text-align:center;font-size:clamp(13px,3vmin,20px);font-weight:700;text-shadow:0 2px 4px #000;pointer-events:none;padding:0 8px}
+#touch{position:fixed;bottom:8px;left:8px;right:8px;display:none;justify-content:space-between;align-items:flex-end;pointer-events:none}
+#touch .grp{display:flex;gap:8px;pointer-events:auto}
+.tb{width:clamp(48px,12vmin,70px);height:clamp(48px,12vmin,70px);border-radius:16px;border:2px solid #fff8;background:#1b2a5acc;color:#fff;font-size:26px;touch-action:none}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,10,30,.84);text-align:center;padding:12px;box-sizing:border-box;overflow:auto;z-index:5}
+.screen h1{margin:0 0 4px;font-size:clamp(26px,7vmin,56px)}
+.screen .by{font-size:clamp(16px,3.8vmin,26px);color:#ffd54f;margin-bottom:10px;font-weight:700}
+.screen p{margin:4px 0;font-size:clamp(14px,3vmin,20px);max-width:640px;line-height:1.35}
+.big{margin-top:12px;font-size:clamp(20px,4.6vmin,34px);font-weight:800;padding:10px 38px;border:none;border-radius:18px;background:#ffca28;color:#222;cursor:pointer;box-shadow:0 5px 0 #b28704}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #b28704}
+.small{margin-top:10px;font-size:14px;padding:6px 14px;border-radius:10px;border:1px solid #fff8;background:transparent;color:#fff;cursor:pointer}
+#battle{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:4}
+#card{pointer-events:auto;width:min(94vw,640px);box-sizing:border-box;background:rgba(10,20,55,.93);border:3px solid #ffca28;border-radius:18px;padding:10px 16px;text-align:center}
+#card.shake{animation:sh .4s}
+@keyframes sh{0%,100%{transform:translateX(0)}20%{transform:translateX(-12px)}40%{transform:translateX(12px)}60%{transform:translateX(-8px)}80%{transform:translateX(8px)}}
+#bTitle{font-size:clamp(15px,3.4vmin,22px);font-weight:800;color:#ffd54f}
+#enemies{font-size:clamp(30px,8vmin,50px);min-height:1.2em}
+#enemies span{display:inline-block;margin:0 8px;transition:all .3s}
+#enemies span.dead{opacity:.35;transform:scale(.7)}
+#bHearts{font-size:clamp(16px,3.6vmin,24px)}
+#question{font-size:clamp(24px,6.5vmin,40px);font-weight:800;margin:4px 0}
+#answer{font-size:clamp(22px,5vmin,30px);width:140px;text-align:center;border-radius:10px;border:3px solid #6cf;padding:4px;background:#fff;color:#111}
+#zap{font-size:clamp(18px,4vmin,26px);font-weight:800;padding:7px 18px;margin-left:8px;border:none;border-radius:12px;background:#4caf50;color:#fff;cursor:pointer}
+#feedback{min-height:1.4em;font-size:clamp(14px,3.2vmin,20px);margin-top:6px;font-weight:700}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three-0.160.0.module.min.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="hud"><div id="hHearts"></div><div id="hStars"></div><div id="hTime"></div><div id="hScore"></div></div>
+<div id="msg"></div>
+<div id="warn"></div>
+<div id="hint"></div>
+<button id="moonDone" class="big hidden" style="position:fixed;top:60px;right:10px;margin:0;font-size:18px;padding:8px 18px;z-index:3">🌍 Fly to Earth</button>
+<button id="earthDone" class="big hidden" style="position:fixed;top:60px;right:10px;margin:0;font-size:18px;padding:8px 18px;z-index:3">🚀 Back to space</button>
+<button id="freeExit" class="big hidden" style="position:fixed;top:60px;right:10px;margin:0;font-size:18px;padding:8px 18px;z-index:3">Exit Free Fly</button>
+<button id="freePlanet" class="big hidden" style="position:fixed;top:60px;right:190px;margin:0;font-size:18px;padding:8px 18px;z-index:3">🪐 Go to Moon</button>
+<button id="useSkip" class="big hidden" style="position:fixed;top:60px;right:190px;margin:0;font-size:18px;padding:8px 18px;z-index:6">⏭ Use a Skip</button>
+<canvas id="miniMap" class="hidden" width="160" height="80"></canvas>
+<div id="altMeter" class="hidden"><div id="altFill"></div><div id="altStorm"></div><div id="altStormIcon">⛈️</div><div id="altTxt"></div></div>
+<div id="touch">
+  <div class="grp"><button class="tb" id="tbL">◀</button><button class="tb" id="tbR">▶</button></div>
+  <div class="grp"><button class="tb" id="tbU">▲</button><button class="tb" id="tbD">▼</button><button class="tb" id="tbF" style="display:none">💥</button><button class="tb" id="tbLand">🛬</button></div>
+</div>
+<div id="battle" class="hidden">
+  <div id="card">
+    <div id="bTitle"></div>
+    <div id="enemies"></div>
+    <div id="bHearts"></div>
+    <div id="question"></div>
+    <form id="answerForm" autocomplete="off"><input id="answer" type="text" inputmode="text" autocomplete="off"><button id="zap" type="button">Zap!</button></form>
+    <div id="feedback"></div>
+    <button id="bContinue" class="big hidden"></button>
+    <button id="bSkip" class="small hidden">⏭ Skip to the next planet</button>
+  </div>
+</div>
+<div id="screen" class="screen"></div>
+
+<script>
+setTimeout(function(){
+  if(window.skyGlobeLoaded) return;
+  var s=document.getElementById('screen');
+  if(!s) return;
+  s.classList.remove('hidden');
+  s.innerHTML='<h1>Oops! The game did not load</h1><p>The 3D engine file did not download. Check that you are online, then press Reload.</p><button class="big" onclick="location.reload()">Reload</button>';
+},8000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ====== SETTINGS: change these numbers to change the game ======
+const SETTINGS = {
+  planetRadius: 250,      // how big the planet is, in meters
+  flyHeight: 10,          // how high the plane flies above the ground
+  startSpeed: 45,         // how fast the plane flies at the start
+  minSpeed: 25,           // slowest the plane can go
+  maxSpeed: 75,           // fastest the plane can go
+  turnSpeed: 1.6,         // how fast the plane turns
+  startHealth: 3,         // hearts you start with
+  stormCount: 16,         // how many storm clouds are out there at the start
+  maxStorms: 40,          // the most storm clouds that can ever be out there
+  secondsPerExtraStorm: 12, // every this many seconds of flying, one more storm appears
+  pillarRadius: 12,       // how wide the yellow landing pillar is, in meters
+  pillarHeight: 40,       // how tall the yellow landing pillar is, in meters
+  stormHitRadius: 5.5,    // how close you must get to a storm to get zapped
+  invincibleTime: 1.5,    // seconds you are safe after getting hit
+  questionsPerBadGuy: 2,  // right answers needed to beat each bad guy
+  runwayLength: 60,       // how long the runway is on level 1 (Europe), in meters
+  runwayShorterPerLevel: 5, // how many meters shorter the runway gets for each level up
+  runwayMinLength: 20,    // the shortest the runway can ever be, in meters
+  runwayWidth: 16,        // how wide the runway is on level 1 (Europe), in meters
+  runwayNarrowerPerLevel: 1.2, // how many meters narrower the runway gets for each level up
+  runwayMinWidth: 8,      // the narrowest the runway can ever be, in meters
+  approachHeight: 14,     // how high you start when you are teleported to land
+  approachDistance: 55,   // how far from the runway middle you start, in meters
+  badGuysPerContinent: 3, // bad guys to beat on each continent
+  pointsPerBadGuy: 100,   // points for a bad guy (times the math level)
+  wrongAnswerDamage: 1,   // hearts lost for a wrong answer
+  retryAfter: 0,          // how many questions before a missed one comes back (0 means right away)
+  healOnStar: 1,          // hearts you get back when you earn a star
+  landingTime: 1.2,       // seconds the landing takes
+  descentRate: 3,         // how fast the plane sinks while you land it, meters per second
+  descentSpeed: 16,       // how fast the plane flies forward while you land it
+  shakeAmount: 1,         // how much the screen shakes (0 is none)
+  stormSpeedBase: 3,      // how fast storms drift at the start, meters per second
+  stormSpeedPerStar: 2.5, // how much faster storms get for each star you earn
+  bonusTimeLimit: 480,    // win all the stars in this many seconds to reach the moon
+  bonusPoints: 2000,      // bonus points for being fast enough
+  planetStormBase: 12,    // storm clouds on the first bonus planet (the Moon)
+  planetStormPerLevel: 3, // extra storm clouds for each planet after that
+  planetStormSpeedPerLevel: 1, // how much faster storms get on each new planet
+  planetBadGuys: 4,       // bad guys in each planet's boss battle
+  neptuneExtraBadGuys: 2, // extra bad guys on Neptune, the toughest planet
+  neptuneExtraStorms: 7,  // extra storm clouds on Neptune
+  neptuneExtraStormSpeed: 4, // extra storm speed on Neptune
+  neptuneWrongDamage: 2,  // hearts lost for a wrong answer in Neptune's boss fight
+  ringCount: 8,           // rings to fly through in the Neptune ring challenge
+  ringRadius: 9,          // how big each ring is, in meters
+  ringSpacing: 0.28,      // how far apart the rings are (bigger number is farther)
+  ringTimeLimit: 30,      // seconds you have to get through all the rings
+  pointsPerRing: 300,     // points for each ring
+  secretBeamRadius: 6,    // how wide the secret blue beam is, in meters (small so it is hard to find)
+  secretBeamHeight: 25,   // how tall the secret blue beam is, in meters
+  secretRunwayLength: 110, // how long the secret runway is, in meters
+  secretRunwayWidth: 6,   // how skinny the secret runway is, in meters
+  secretApproachDistance: 85, // how far back from the secret runway middle you start
+  secretRingCount: 12,    // rings in the secret bonus level
+  secretRingRadius: 11,   // how big each secret ring is, in meters
+  secretRingTime: 40,     // seconds you have for the secret rings
+  secretStorms: 6,        // storm clouds in the secret level
+  secretPointsPerRing: 500, // points for each secret ring
+  shieldRecharge: 20,     // Robot power: seconds until the shield works again after blocking a storm
+  alienStormSlow: 0.5,    // Alien power: storms move at this fraction of their speed (0.5 is half)
+  starRingBonus: 1.6,     // Star Pilot power: rings are this much easier to hit
+  starRingExtraTime: 10,  // Star Pilot power: extra seconds on every ring challenge
+  planetRingBase: 3,      // rings on the Moon's ring level (each planet after adds one more)
+  planetSecretPoints: 1500, // points for finding a planet's hidden green beam
+  planetSecretHearts: 1,  // hearts you get for finding a planet's hidden green beam
+  climbRate: 9,           // how fast you climb or dive when you press Up or Down, meters per second
+  maxAltitude: 15,        // the highest you can fly, in meters
+  crashHeight: 2,         // fly lower than this and your plane crashes, in meters
+  lowWarnHeight: 5,       // below this height you get a "too low" warning, in meters
+  hardLandingSink: 3.6,   // touch down sinking faster than this and you crash, meters per second
+  skipAfterWrong: 2,      // wrong answers in a planet boss fight before the Skip button shows up
+  skipCost: 1000,         // points you lose when you skip a planet
+  skipTokenCost: 50000,   // store: points to buy one Planet Skip (skips a whole planet and gives its points)
+  upgradeBaseCost: 1000,  // store: points for the first upgrade (the next ones cost 2x and 3x)
+  upgradeMaxLevel: 3,     // store: the most upgrades each pilot can have
+  shieldFasterPerLevel: 5, // store: Robot shield recharges this many seconds faster per upgrade
+  alienSlowerPerLevel: 0.1, // store: Alien storm speed gets this much lower per upgrade
+  starBiggerPerLevel: 0.3, // store: Star Pilot rings get this much bigger per upgrade
+  starTimePerLevel: 5,    // store: Star Pilot gets this many extra seconds per upgrade
+  heartsPerLevel: 1,      // store: extra hearts you start with for each Extra Hearts upgrade
+  beamCost: 15000,        // store: points to buy the storm beam
+  beamRange: 90,          // how far the beam reaches, in meters
+  beamWidth: 7,           // how wide the beam is, in meters (bigger is easier to hit)
+  beamCooldown: 0.25,     // seconds between beam shots
+  unicornCost: 25000,     // store: points to buy the Unicorn pilot
+  dragonCost: 35000,      // store: points to buy the Dragon pilot
+  trailFireCost: 6000,    // store: points for the Fire trail
+  trailIceCost: 8000,     // store: points for the Ice trail
+  trailSparkleCost: 12000, // store: points for the Stars trail
+  trailRainbowCost: 15000, // store: points for the Rainbow trail (Free Fly gets it for free)
+  superRingSize: 5,       // how big the hidden super ring is in Free Fly, in meters (small so it is hard to find)
+  beamRespawn: 10,        // seconds until a zapped storm cloud comes back
+  trailGalaxyCost: 20000, // store: points for the Galaxy trail
+  unicornShield: 8,       // Unicorn power: seconds until the shield works again
+  unicornFasterPerLevel: 2, // store: Unicorn shield recharges this many seconds faster per upgrade
+  dragonRangePerLevel: 0.25, // store: Dragon fire reaches this much farther per upgrade (0.25 is 25 percent)
+  beamShots: 10,          // laser beam: how many shots it holds when fully charged
+  beamRechargeTime: 6,    // laser beam: seconds to fill from empty to full when you stop shooting
+  beamRestartAt: 3,       // laser beam: after it runs out, you can shoot again when it has this many charges
+  secretStormFaster: 2.2, // storms in every secret level move this many times faster
+  secretLevelPoints: 1000, // bonus points for clearing a planet's (or Earth's) secret level
+  skipHeart: 1,           // hearts you get back when you use a Planet Skip
+  trailLightningCost: 30000, // store: points for the Lightning trail
+  stormZapPoints: 50      // points you get for every storm cloud you zap with the beam or the Dragon's fire
+};
+const DESIGNERS = 'Asa';
+// ====== Difficulty choices: each one changes these numbers ======
+const DIFFS = {
+  easy:   {label:'Easy',   startHealth:5, stormCount:10, stormSpeedBase:2, stormSpeedPerStar:1.5, mathShift:-1}, // more hearts, slower storms, easier math
+  medium: {label:'Medium', startHealth:3, stormCount:16, stormSpeedBase:3, stormSpeedPerStar:2.5, mathShift:0},  // the normal game
+  hard:   {label:'Hard',   startHealth:2, stormCount:22, stormSpeedBase:5, stormSpeedPerStar:3.5, mathShift:1}   // fewer hearts, faster storms, harder math
+};
+let difficulty='medium';
+try{ const d=localStorage.getItem('SkyGlobe_difficulty'); if(d&&DIFFS[d]) difficulty=d; }catch(e){}
+function applyDifficulty(){
+  const d=DIFFS[difficulty];
+  SETTINGS.startHealth=d.startHealth; SETTINGS.stormCount=d.stormCount;
+  SETTINGS.stormSpeedBase=d.stormSpeedBase; SETTINGS.stormSpeedPerStar=d.stormSpeedPerStar;
+  try{ localStorage.setItem('SkyGlobe_difficulty',difficulty); }catch(e){}
+}
+function fmtTime(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+applyDifficulty();
+const GAME = 'Robot Pilot Sky Globe';
+let MAX_HEALTH = 5;
+const R = SETTINGS.planetRadius;
+const K = 'SkyGlobe_';
+
+// ====== Geography ======
+const CONTINENTS = [
+  {id:'europe', name:'Europe', level:1, color:[140,200,70], blobs:[[50,10,13],[58,22,9],[44,-3,8]], center:[50,12]},
+  {id:'namerica', name:'North America', level:2, color:[70,170,80], blobs:[[50,-100,22],[40,-85,18],[62,-110,15],[20,-100,10],[70,-45,9]], center:[45,-100]},
+  {id:'samerica', name:'South America', level:3, color:[40,150,100], blobs:[[-5,-60,14],[-20,-60,14],[-38,-67,8]], center:[-15,-60]},
+  {id:'africa', name:'Africa', level:4, color:[215,170,70], blobs:[[10,20,22],[-10,25,18],[-25,25,10],[25,10,15]], center:[5,22]},
+  {id:'oceania', name:'Oceania', level:5, color:[60,190,170], blobs:[[-25,135,16],[-5,140,6],[-42,172,5]], center:[-25,135]},
+  {id:'asia', name:'Asia', level:6, color:[210,130,90], blobs:[[50,90,25],[35,100,20],[25,80,14],[60,70,15],[30,50,10],[10,105,8]], center:[42,90]},
+  {id:'antarctica', name:'Antarctica', level:7, color:[240,245,250], blobs:[[-90,0,18]], center:[-84,0]}
+];
+function dirFromLatLon(lat,lon){
+  const la=lat*Math.PI/180, ph=(lon+180)*Math.PI/180;
+  return new THREE.Vector3(-Math.cos(ph)*Math.cos(la), Math.sin(la), Math.sin(ph)*Math.cos(la));
+}
+const BLOBS=[];
+CONTINENTS.forEach((c,ci)=>{
+  c.blobs.forEach(b=>{
+    const v=dirFromLatLon(b[0],b[1]);
+    BLOBS.push({x:v.x,y:v.y,z:v.z,den:1-Math.cos(b[2]*Math.PI/180),ci});
+  });
+});
+function continentIndexAt(x,y,z){
+  let best=-1, br=1;
+  for(let i=0;i<BLOBS.length;i++){
+    const b=BLOBS[i];
+    const r=(1-(b.x*x+b.y*y+b.z*z))/b.den;
+    if(r<br){br=r;best=b.ci;}
+  }
+  return {ci:best,ratio:br};
+}
+function continentAt(v){
+  const r=continentIndexAt(v.x,v.y,v.z);
+  return r.ci>=0?CONTINENTS[r.ci]:null;
+}
+function makeEarthTexture(){
+  const W=1024,H=512;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(W,H);
+  const cosP=new Float32Array(W), sinP=new Float32Array(W);
+  for(let i=0;i<W;i++){const ph=(i+0.5)/W*Math.PI*2; cosP[i]=Math.cos(ph); sinP[i]=Math.sin(ph);}
+  for(let j=0;j<H;j++){
+    const th=(j+0.5)/H*Math.PI, st=Math.sin(th), y=Math.cos(th);
+    for(let i=0;i<W;i++){
+      const x=-cosP[i]*st, z=sinP[i]*st;
+      const r=continentIndexAt(x,y,z);
+      let R0,G0,B0;
+      if(r.ci>=0){
+        const c=CONTINENTS[r.ci].color;
+        const n=Math.sin(i*0.05)*Math.sin(j*0.07)*8;
+        R0=c[0]+n; G0=c[1]+n; B0=c[2]+n;
+        if(r.ci!==6 && r.ratio>0.85){const m=0.45; R0=R0*(1-m)+235*m; G0=G0*(1-m)+225*m; B0=B0*(1-m)+165*m;}
+      } else {
+        R0=25; G0=95+y*10; B0=190;
+        if(i%(W/12)<2 || j%(H/6)<2){R0+=14;G0+=18;B0+=22;}
+      }
+      const k=(j*W+i)*4;
+      img.data[k]=R0; img.data[k+1]=G0; img.data[k+2]=B0; img.data[k+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  const tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=4;
+  return tex;
+}
+
+// ====== Three.js setup ======
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x050a1e);
+const camera=new THREE.PerspectiveCamera(65,1,0.1,5000);
+function resize(){
+  const w=window.innerWidth,h=window.innerHeight;
+  renderer.setSize(w,h,false);
+  renderer.domElement.style.width=w+'px'; renderer.domElement.style.height=h+'px';
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize',resize); resize();
+
+scene.add(new THREE.AmbientLight(0xffffff,0.8));
+const sun=new THREE.DirectionalLight(0xffffff,0.9); sun.position.set(1000,600,800); scene.add(sun);
+
+const globe=new THREE.Mesh(new THREE.SphereGeometry(R,96,64),new THREE.MeshLambertMaterial({map:makeEarthTexture()}));
+scene.add(globe);
+const glow=new THREE.Mesh(new THREE.SphereGeometry(R+7,48,32),new THREE.MeshBasicMaterial({color:0x66aaff,transparent:true,opacity:0.13,side:THREE.BackSide,depthWrite:false}));
+scene.add(glow);
+
+// the moon (a plain gray ball with a few craters)
+function makeMoonTexture(){
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=256;
+  const x=cv.getContext('2d');
+  x.fillStyle='#b4b4b8'; x.fillRect(0,0,512,256);
+  for(let i=0;i<70;i++){
+    const cx=Math.random()*512, cy=20+Math.random()*216, r=3+Math.random()*14;
+    x.fillStyle='rgba(120,120,128,0.55)'; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+    x.fillStyle='rgba(205,205,210,0.6)'; x.beginPath(); x.arc(cx-r*0.15,cy-r*0.15,r*0.7,0,Math.PI*2); x.fill();
+  }
+  const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+const moonMesh=new THREE.Mesh(new THREE.SphereGeometry(R,64,48),new THREE.MeshLambertMaterial({map:makeMoonTexture()}));
+moonMesh.visible=false;
+scene.add(moonMesh);
+
+(function(){
+  const n=700, arr=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const v=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().multiplyScalar(2000+Math.random()*500);
+    arr[i*3]=v.x;arr[i*3+1]=v.y;arr[i*3+2]=v.z;
+  }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(arr,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:2.5,sizeAttenuation:false})));
+})();
+
+// decoration clouds
+const decoClouds=[];
+const cloudGeo=new THREE.SphereGeometry(1,8,6);
+const cloudMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.88});
+for(let i=0;i<55;i++){
+  const d=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();
+  const g=new THREE.Group();
+  for(let k=0;k<4;k++){
+    const m=new THREE.Mesh(cloudGeo,cloudMat);
+    m.position.set((Math.random()-.5)*5,(Math.random()-.5)*1.2,(Math.random()-.5)*5);
+    m.scale.setScalar(1.6+Math.random()*1.6);
+    g.add(m);
+  }
+  g.position.copy(d).multiplyScalar(R+3.5);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);
+  decoClouds.push(g);
+  scene.add(g);
+}
+
+// continent labels (sprites)
+const labels={};
+function drawLabel(c){
+  let l=labels[c.id];
+  if(!l){
+    const cv=document.createElement('canvas'); cv.width=256; cv.height=128;
+    const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
+    sp.scale.set(34,17,1);
+    sp.position.copy(dirFromLatLon(c.center[0],c.center[1])).multiplyScalar(R+17);
+    scene.add(sp);
+    l={cv,tex,sp}; labels[c.id]=l;
+  }
+  const x=l.cv.getContext('2d'); x.clearRect(0,0,256,128);
+  x.fillStyle='rgba(10,20,55,0.7)'; x.beginPath(); x.roundRect(6,6,244,116,18); x.fill();
+  x.textAlign='center'; x.fillStyle='#fff'; x.font='bold 32px Arial'; x.fillText(c.name,128,46);
+  const got=stars.has(c.id);
+  x.font='44px Arial'; x.fillStyle=got?'#ffd54f':'#9aa'; x.fillText(got?'⭐':'☆',128,92);
+  x.font='bold 22px Arial'; x.fillStyle='#fff'; x.textAlign='right'; x.fillText('Lv '+c.level,238,108);
+  l.tex.needsUpdate=true;
+}
+
+// ====== Plane ======
+const planeBodyMat=new THREE.MeshLambertMaterial({color:0x1e66f5});
+const headMat=new THREE.MeshLambertMaterial({color:0xcfd8dc});
+const eyeMat=new THREE.MeshBasicMaterial({color:0x00e5ff});
+let avatar='robot', alienUnlocked=false, starUnlocked=false;
+try{
+  alienUnlocked=localStorage.getItem(K+'alien')==='1';
+  starUnlocked=localStorage.getItem(K+'star')==='1';
+  const av=localStorage.getItem(K+'avatar');
+  if(alienUnlocked&&av==='alien') avatar='alien';
+  if(starUnlocked&&av==='star') avatar='star';
+}catch(e){}
+const AVATAR_NAMES={robot:'🤖 Robot',alien:'👽 Alien',star:'🌟 Star Pilot',unicorn:'🦄 Unicorn',dragon:'🐉 Dragon'};
+const TRAILS={
+  smoke:{label:'Smoke (free)',cost:0,colors:[0xcfd8dc]},
+  fire:{label:'🔥 Fire',cost:SETTINGS.trailFireCost,colors:[0xff5722,0xffc107,0xff9800]},
+  ice:{label:'❄️ Ice',cost:SETTINGS.trailIceCost,colors:[0x4fc3f7,0xffffff,0xb3e5fc]},
+  sparkle:{label:'✨ Stars',cost:SETTINGS.trailSparkleCost,colors:[0xffd54f,0xffffff,0xf06292,0x81c784]},
+  rainbow:{label:'🌈 Rainbow',cost:SETTINGS.trailRainbowCost,colors:[0xff1744,0xff9100,0xffea00,0x00e676,0x2979ff,0xaa00ff]},
+  galaxy:{label:'🌌 Galaxy',cost:SETTINGS.trailGalaxyCost,colors:[0x1a0b4d,0x5e35b1,0x7c4dff,0xe040fb,0x40c4ff,0xffffff]},
+  lightning:{label:'⚡ Lightning',cost:SETTINGS.trailLightningCost,colors:[0xffffff,0xffee58,0x80d8ff,0xfff176]}
+};
+const BOUGHT=new Set(); const TRAILS_OWNED=new Set(['smoke']); let curTrail='smoke';
+try{
+  JSON.parse(localStorage.getItem(K+'pilots')||'[]').forEach(x=>{ if(x==='unicorn'||x==='dragon') BOUGHT.add(x); });
+  JSON.parse(localStorage.getItem(K+'trails')||'[]').forEach(x=>{ if(['fire','ice','sparkle','rainbow','galaxy','lightning'].includes(x)) TRAILS_OWNED.add(x); });
+  const av2=localStorage.getItem(K+'avatar'); if(BOUGHT.has(av2)) avatar=av2;
+  const tr=localStorage.getItem(K+'trail'); if(tr&&TRAILS_OWNED.has(tr)) curTrail=tr;
+}catch(e){}
+function saveBought(){
+  try{
+    localStorage.setItem(K+'pilots',JSON.stringify([...BOUGHT]));
+    localStorage.setItem(K+'trails',JSON.stringify([...TRAILS_OWNED]));
+    localStorage.setItem(K+'trail',curTrail);
+  }catch(e){}
+}
+const UPG={robot:0,alien:0,star:0,hearts:0,unicorn:0,dragon:0};
+try{
+  const u=JSON.parse(localStorage.getItem(K+'upg')||'{}');
+  for(const k in UPG){ const n=+u[k]||0; UPG[k]=Math.max(0,Math.min(SETTINGS.upgradeMaxLevel,n)); }
+}catch(e){}
+function saveUpg(){ try{ localStorage.setItem(K+'upg',JSON.stringify(UPG)); }catch(e){} }
+let skips=0;
+const START_SKIPS=5; // you get this many free Planet Skips to start
+try{
+  skips=Math.max(0,parseInt(localStorage.getItem(K+'skips'))||0);
+  if(localStorage.getItem(K+'skipGift')!=='1'){
+    skips=Math.max(skips,START_SKIPS);
+    localStorage.setItem(K+'skipGift','1');
+    localStorage.setItem(K+'skips',String(skips));
+  }
+}catch(e){}
+function saveSkips(){ try{ localStorage.setItem(K+'skips',String(skips)); }catch(e){} }
+let beamOwned=false;
+try{ beamOwned=localStorage.getItem(K+'beam')==='1'; }catch(e){}
+// beam styles: range and width are multiplied with the beam numbers in SETTINGS
+const BEAM_STYLES={
+  normal:{label:'Normal beam',range:1,width:1,desc:'Balanced reach and width.'},
+  wide:{label:'Wide beam',range:0.6,width:2,desc:'Fat beam, but short.'},
+  long:{label:'Long beam',range:1.7,width:0.6,desc:'Thin beam that reaches far.'}
+};
+let beamStyle='normal';
+try{ const bsv=localStorage.getItem(K+'beamStyle'); if(bsv&&BEAM_STYLES[bsv]) beamStyle=bsv; }catch(e){}
+function startHP(){ return SETTINGS.startHealth+UPG.hearts*SETTINGS.heartsPerLevel; }
+function updateBeamBtn(){ const b=document.getElementById('tbF'); if(b) b.style.display=(beamOwned||avatar==='dragon')?'':'none'; }
+function shieldRecharge(){ return Math.max(3,SETTINGS.shieldRecharge-UPG.robot*SETTINGS.shieldFasterPerLevel); }
+function alienSlow(){ return Math.max(0.1,SETTINGS.alienStormSlow-UPG.alien*SETTINGS.alienSlowerPerLevel); }
+function starBonus(){ return SETTINGS.starRingBonus+UPG.star*SETTINGS.starBiggerPerLevel; }
+function starExtraTime(){ return SETTINGS.starRingExtraTime+UPG.star*SETTINGS.starTimePerLevel; }
+const UPG_TEXT={
+  robot:()=>'Shield recharges in '+shieldRecharge()+' seconds',
+  alien:()=>'Storms move at '+Math.round(alienSlow()*100)+'% speed',
+  star:()=>'Rings '+starBonus().toFixed(1)+'x bigger, +'+starExtraTime()+' seconds',
+  unicorn:()=>'Rainbow shield recharges in '+unicornRecharge()+' seconds',
+  dragon:()=>'Fire breath reaches '+Math.round((1+UPG.dragon*SETTINGS.dragonRangePerLevel)*100)+'% as far'
+};
+function hasShield(){ return avatar==='robot'||avatar==='unicorn'; }
+function unicornRecharge(){ return Math.max(2,SETTINGS.unicornShield-UPG.unicorn*SETTINGS.unicornFasterPerLevel); }
+function dragonRange(){ return avatar==='dragon'?1+UPG.dragon*SETTINGS.dragonRangePerLevel:1; }
+function stormSlowMul(){ return avatar==='alien'?alienSlow():(avatar==='dragon'?0.4:1); }
+function ringMul(){ return avatar==='star'?starBonus():(avatar==='dragon'?1.3:1); }
+function ringExtra(){ return avatar==='star'?starExtraTime():(avatar==='dragon'?5:0); }
+const POWER_TEXT={
+  unicorn:'Rainbow Shield! Blocks one storm hit and recharges in just 8 seconds.',
+  dragon:'Fire Wings! Storms move at 40% speed, rings are bigger, you get 5 extra seconds on rings, and you can breathe blue fire (hold F) to zap storms!',
+  robot:'Shield! It blocks one storm hit, then recharges.',
+  alien:'Slow Storms! All storms move at half speed.',
+  star:'Star Magnet! Bigger rings and 10 extra seconds on ring challenges.'
+};
+function applyAvatar(){
+  updateBeamBtn();
+  if(avatar==='alien'){ planeBodyMat.color.setHex(0x43c04a); headMat.color.setHex(0x7ee081); eyeMat.color.setHex(0x111111); }
+  else if(avatar==='star'){ planeBodyMat.color.setHex(0xffb300); headMat.color.setHex(0xfff59d); eyeMat.color.setHex(0x7b1fa2); }
+  else if(avatar==='unicorn'){ planeBodyMat.color.setHex(0xf06ad8); headMat.color.setHex(0xffffff); eyeMat.color.setHex(0x7b1fa2); }
+  else if(avatar==='dragon'){ planeBodyMat.color.setHex(0xd32f2f); headMat.color.setHex(0xffab40); eyeMat.color.setHex(0xffee58); }
+  else { planeBodyMat.color.setHex(0x1e66f5); headMat.color.setHex(0xcfd8dc); eyeMat.color.setHex(0x00e5ff); }
+}
+function saveAvatar(){
+  try{ localStorage.setItem(K+'alien',alienUnlocked?'1':'0'); localStorage.setItem(K+'star',starUnlocked?'1':'0'); localStorage.setItem(K+'avatar',avatar); }catch(e){}
+}
+const planeRoot=new THREE.Group(); scene.add(planeRoot);
+const planeModel=new THREE.Group(); planeRoot.add(planeModel);
+(function(){
+  const red=planeBodyMat, white=new THREE.MeshLambertMaterial({color:0xf5f5f5});
+  const silver=headMat;
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.5,4,12),red); body.rotation.x=Math.PI/2; planeModel.add(body);
+  const nose=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.2,12),white); nose.rotation.x=-Math.PI/2; nose.position.z=-2.6; planeModel.add(nose);
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(6,0.12,1.3),white); wing.position.z=0.2; planeModel.add(wing);
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.1,0.8),white); tail.position.z=1.8; planeModel.add(tail);
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(0.1,1,0.8),red); fin.position.set(0,0.6,1.8); planeModel.add(fin);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.45,0.45),silver); head.position.set(0,0.75,-0.4); planeModel.add(head);
+  const eyeM=eyeMat;
+  [-0.13,0.13].forEach(ex=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),eyeM); e.position.set(ex,0.8,-0.63); planeModel.add(e);});
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.3,6),silver); ant.position.set(0,1.1,-0.4); planeModel.add(ant);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0xff5252})); tip.position.set(0,1.28,-0.4); planeModel.add(tip);
+  const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.65,14,10),new THREE.MeshLambertMaterial({color:0x99ddff,transparent:true,opacity:0.35})); canopy.position.set(0,0.6,-0.4); planeModel.add(canopy);
+  planeModel.scale.setScalar(1.2);
+})();
+
+// ====== State ======
+const stars=new Set();
+let score=0, best=0, health=SETTINGS.startHealth;
+let mode='title';
+const P={u:new THREE.Vector3(0,1,0), f:new THREE.Vector3(0,0,-1), alt:SETTINGS.flyHeight, speed:SETTINGS.startSpeed, bank:0, vy:0, sink:3};
+let invinc=0, shake=0, landT=0, landSpeed0=0, landTarget=null, takeT=0, boomT=0, landCool=0;
+let msgT=0, lastHint='';
+let runTime=0, gotBonus=false;
+let secretGame=false, secretLanding=false;
+let shieldT=0;
+let freeFly=false; // Free Fly mode: infinite lives, no crashes
+function setMoonView(on){
+  globe.visible=!on; glow.visible=!on; moonMesh.visible=on;
+  if(!on) ringMesh.visible=false;
+  decoClouds.forEach(g=>{g.visible=!on;});
+  for(const id in labels) labels[id].sp.visible=!on;
+}
+// ====== Bonus planets ======
+const PLANETS=[
+  {id:'moon',name:'Moon',level:8,base:'#b4b4b8',craters:true},
+  {id:'mercury',name:'Mercury',level:9,base:'#8d8780',craters:true},
+  {id:'venus',name:'Venus',level:10,base:'#e3c07a',bands:['#f0d79a','#d4a85c','#ecc888']},
+  {id:'mars',name:'Mars',level:11,base:'#c1583a',patches:'#7a3a28',caps:true},
+  {id:'jupiter',name:'Jupiter',level:12,base:'#d8b48a',bands:['#b9805a','#ecd8b8','#c9976a','#f2e6cf'],spot:'#b5502f'},
+  {id:'saturn',name:'Saturn',level:13,base:'#e3d29a',bands:['#d2bd82','#efe2b4','#c9b176'],ring:true},
+  {id:'uranus',name:'Uranus',level:14,base:'#9fe3e6',bands:['#8fd6da','#b4eef0']},
+  {id:'neptune',name:'Neptune',level:15,base:'#3e63d8',bands:['#3555c0','#5a80ea'],spot:'#1f2f80'}
+];
+const SECRET_PLANET={id:'secret',name:'Secret Star',base:'#2a1458',bands:['#6a2fd0','#ff4fa0','#ffd54f','#33d6ff']};
+let planetIdx=0, onPlanet=false;
+function makePlanetTexture(p){
+  if(p.tex) return p.tex;
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=256;
+  const x=cv.getContext('2d');
+  x.fillStyle=p.base; x.fillRect(0,0,512,256);
+  if(p.bands){
+    let y=0,i=0;
+    while(y<256){ const h=10+Math.random()*26; x.globalAlpha=0.7; x.fillStyle=p.bands[i%p.bands.length]; x.fillRect(0,y,512,h); y+=h; i++; }
+    x.globalAlpha=1;
+  }
+  if(p.craters){
+    for(let i=0;i<70;i++){
+      const cx=Math.random()*512, cy=20+Math.random()*216, r=3+Math.random()*14;
+      x.fillStyle='rgba(60,60,66,0.4)'; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+      x.fillStyle='rgba(220,220,225,0.35)'; x.beginPath(); x.arc(cx-r*0.15,cy-r*0.15,r*0.7,0,Math.PI*2); x.fill();
+    }
+  }
+  if(p.patches){
+    x.globalAlpha=0.5; x.fillStyle=p.patches;
+    for(let i=0;i<25;i++){ x.beginPath(); x.ellipse(Math.random()*512,40+Math.random()*176,10+Math.random()*30,6+Math.random()*14,0,0,Math.PI*2); x.fill(); }
+    x.globalAlpha=1;
+  }
+  if(p.caps){ x.fillStyle='#fff'; x.fillRect(0,0,512,14); x.fillRect(0,242,512,14); }
+  if(p.spot){ x.fillStyle=p.spot; x.beginPath(); x.ellipse(340,150,30,16,0,0,Math.PI*2); x.fill(); }
+  p.tex=new THREE.CanvasTexture(cv); p.tex.colorSpace=THREE.SRGBColorSpace;
+  return p.tex;
+}
+const ringMesh=new THREE.Mesh(new THREE.RingGeometry(R*1.3,R*1.8,80),new THREE.MeshBasicMaterial({color:0xd9c79a,side:THREE.DoubleSide,transparent:true,opacity:0.7}));
+ringMesh.rotation.x=Math.PI/2.2; ringMesh.visible=false; scene.add(ringMesh);
+const planetPillar={d:new THREE.Vector3(0,1,0),mat:new THREE.MeshBasicMaterial({color:0xff7043,transparent:true,opacity:0.4,side:THREE.DoubleSide,depthWrite:false})};
+planetPillar.m=new THREE.Mesh(new THREE.CylinderGeometry(SETTINGS.pillarRadius,SETTINGS.pillarRadius,SETTINGS.pillarHeight,24,1,true),planetPillar.mat);
+planetPillar.m.visible=false; scene.add(planetPillar.m);
+const PP_LAT=[20,-25,35,-40,15,-30,40,-15], PP_LON=[120,-150,60,-80,170,-20,110,-120];
+
+// ====== Secret hole on Jupiter (blue beam) ======
+const secret={d:dirFromLatLon(-48,40),g:new THREE.Group(),mat:new THREE.MeshBasicMaterial({color:0x2bb0ff,transparent:true,opacity:0.4,side:THREE.DoubleSide,depthWrite:false})};
+(function(){
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(SETTINGS.secretBeamRadius,SETTINGS.secretBeamRadius,SETTINGS.secretBeamHeight,20,1,true),secret.mat);
+  beam.position.copy(secret.d).multiplyScalar(R+SETTINGS.secretBeamHeight/2);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),secret.d);
+  const hole=new THREE.Mesh(new THREE.CircleGeometry(SETTINGS.secretBeamRadius,24),new THREE.MeshBasicMaterial({color:0x000814}));
+  hole.position.copy(secret.d).multiplyScalar(R+0.2);
+  hole.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),secret.d);
+  secret.g.add(beam); secret.g.add(hole);
+  secret.g.visible=false; scene.add(secret.g);
+})();
+// ====== Hidden green beams: a secret on every planet (Jupiter has its own blue one) ======
+const PSEC_LAT=[-35,30,-20,25,null,45,-40,20];
+const PSEC_LON=[-60,40,-110,150,null,-130,30,70];
+const PSEC_FACTS=[
+  'The Moon is about 384,000 kilometers away from Earth.',
+  'Mercury is the smallest planet in our solar system.',
+  'Venus is the hottest planet, even hotter than Mercury.',
+  'Mars has the tallest volcano in the solar system, called Olympus Mons.',
+  '',
+  'Saturn\'s rings are made of ice and rock.',
+  'Uranus spins on its side.',
+  'Neptune has super fast winds, the fastest of any planet.'
+];
+const psec={d:new THREE.Vector3(0,1,0),g:new THREE.Group(),found:new Set(),mat:new THREE.MeshBasicMaterial({color:0x7cffb0,transparent:true,opacity:0.3,side:THREE.DoubleSide,depthWrite:false})};
+psec.beam=new THREE.Mesh(new THREE.CylinderGeometry(SETTINGS.secretBeamRadius,SETTINGS.secretBeamRadius,SETTINGS.secretBeamHeight,20,1,true),psec.mat);
+psec.hole=new THREE.Mesh(new THREE.CircleGeometry(SETTINGS.secretBeamRadius,24),new THREE.MeshBasicMaterial({color:0x001a0f}));
+psec.g.add(psec.beam); psec.g.add(psec.hole); psec.g.visible=false; scene.add(psec.g);
+function placePsec(i){
+  const la=(i==='earth')?0:PSEC_LAT[i], lo=(i==='earth')?-30:PSEC_LON[i];
+  if(la===null) return;
+  psec.d.copy(dirFromLatLon(la,lo));
+  psec.beam.position.copy(psec.d).multiplyScalar(R+SETTINGS.secretBeamHeight/2);
+  psec.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),psec.d);
+  psec.hole.position.copy(psec.d).multiplyScalar(R+0.2);
+  psec.hole.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),psec.d);
+}
+function psecAvail(){
+  if(onPlanet) return planetIdx!==4&&mode==='moon'&&!ringGame&&!psec.found.has(planetIdx);
+  return (mode==='fly'||mode==='earth')&&!psec.found.has('earth');
+}
+function nearPsec(){ return P.u.dot(psec.d)>Math.cos(SETTINGS.secretBeamRadius/R); }
+function foundPlanetSecret(){
+  const key=onPlanet?planetIdx:'earth';
+  const nm=(key==='earth')?'Earth':PLANETS[key].name;
+  const fact=(key==='earth')?'Earth is the only planet we know of that has life.':PSEC_FACTS[key];
+  psec.found.add(key);
+  burst(planePos(),SPARK,40,25);
+  sfx.star();
+  if(freeFly){
+    say('Present found on '+nm+'! Fun fact: '+fact,8);
+    return;
+  }
+  addScore(SETTINGS.planetSecretPoints);
+  health=Math.min(MAX_HEALTH,health+SETTINGS.planetSecretHearts);
+  updateHud();
+  bonusReturn=mode;
+  startBonusSecret(key,nm,fact);
+}
+function secretAvail(){ return !freeFly&&alienUnlocked&&onPlanet&&planetIdx===4&&mode==='moon'&&!ringGame; }
+function nearSecret(){ return P.u.dot(secret.d)>Math.cos(SETTINGS.secretBeamRadius/R); }
+
+function goPlanet(i){
+  const p=PLANETS[i];
+  planetIdx=i; onPlanet=true;
+  setMoonView(true);
+  moonMesh.material.map=makePlanetTexture(p); moonMesh.material.needsUpdate=true;
+  ringMesh.visible=!!p.ring;
+  planetPillar.d.copy(dirFromLatLon(PP_LAT[i],PP_LON[i]));
+  planetPillar.m.position.copy(planetPillar.d).multiplyScalar(R+SETTINGS.pillarHeight/2);
+  planetPillar.m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),planetPillar.d);
+  placePsec(i);
+  storms.forEach(s=>{s.g.visible=false;});
+  resetPlane();
+  refreshStorms();
+  invinc=2; shake=0;
+  planeModel.visible=true;
+  setWarn('');
+  setMode('moon');
+  sfx.star();
+  buildFreeRings();
+  if(freeFly) say('Welcome to '+p.name+'! Fly anywhere. Collect the gold rings and look for the red dot!',5);
+  else say((i===0&&gotBonus?'Super fast! Bonus points! ':'')+'Welcome to '+p.name+'! Dodge the storms and fly into the orange pillar!',5);
+}
+function goMoon(){ goPlanet(0); }
+function goEarth(){
+  setMoonView(false);
+  onPlanet=false;
+  placePsec('earth');
+  storms.forEach(s=>{s.g.visible=false;});
+  resetPlane();
+  invinc=0; shake=0;
+  planeModel.visible=true;
+  setWarn('');
+  setMode('earth');
+  buildFreeRings();
+  sfx.land();
+  say('Welcome home to Earth! 🌍',4);
+}
+function backToSpace(){ goPlanet(planetIdx); }
+function tryPlanetBattle(){
+  if(mode!=='moon'||ringGame) return;
+  if(freeFly){
+    if(psecAvail()&&nearPsec()) foundPlanetSecret();
+    else { say('Free Fly has no boss battles. Just explore!',2); sfx.splash(); }
+    return;
+  }
+  if(secretAvail()&&nearSecret()){ startSecretLanding(); return; }
+  if(psecAvail()&&nearPsec()){ foundPlanetSecret(); return; }
+  if(P.u.dot(planetPillar.d)>Math.cos(SETTINGS.pillarRadius/R)) startBattle(PLANETS[planetIdx],true);
+  else { say('Fly into the glowing orange pillar and press Space!',2); sfx.splash(); }
+}
+function finishPlanet(){
+  B=null;
+  $('battle').classList.add('hidden');
+  health=Math.min(MAX_HEALTH,health+SETTINGS.healOnStar);
+  addScore(1000*(planetIdx+1));
+  updateHud();
+  startRings();
+}
+// ====== Neptune ring challenge (also used for the secret level) ======
+const ringGroup=new THREE.Group(); ringGroup.visible=false; scene.add(ringGroup);
+let ringList=[], ringGame=false, ringIdx=0, ringT=0, curRingRadius=SETTINGS.ringRadius;
+let bonusSecret=null, bonusReturn='fly'; // which place's secret level is running, and where to go back to
+function buildRings(){
+  ringList.forEach(r=>{ ringGroup.remove(r.m); r.m.material.dispose(); });
+  ringList=[];
+  const cnt=secretGame?SETTINGS.secretRingCount:Math.min(SETTINGS.ringCount,SETTINGS.planetRingBase+planetIdx);
+  curRingRadius=secretGame?SETTINGS.secretRingRadius:SETTINGS.ringRadius;
+  let u=P.u.clone(), prev=planePos();
+  for(let i=0;i<cnt;i++){
+    const ax=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5);
+    ax.addScaledVector(u,-ax.dot(u));
+    if(ax.lengthSq()<0.0001) ax.set(1,0,0).addScaledVector(u,-u.x);
+    ax.normalize();
+    u=u.clone().applyAxisAngle(ax,SETTINGS.ringSpacing*(0.9+Math.random()*0.3)).normalize();
+    const pos=u.clone().multiplyScalar(R+SETTINGS.flyHeight);
+    const m=new THREE.Mesh(new THREE.TorusGeometry(curRingRadius,0.9,8,28),new THREE.MeshBasicMaterial({color:0x8899cc}));
+    m.position.copy(pos);
+    const dir=pos.clone().sub(prev).normalize();
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
+    ringGroup.add(m);
+    ringList.push({m,pos});
+    prev=pos;
+  }
+  ringIdx=0; ringT=(secretGame?SETTINGS.secretRingTime:SETTINGS.ringTimeLimit)+ringExtra();
+}
+function startRings(){
+  onPlanet=true; ringGame=true; secretGame=false; bonusSecret=null;
+  setMoonView(true);
+  refreshStorms();
+  resetPlane();
+  invinc=2; shake=0;
+  planeModel.visible=true;
+  buildRings();
+  ringGroup.visible=true;
+  setWarn('');
+  setMode('moon');
+  $('moonDone').classList.add('hidden');
+  sfx.star();
+  say('Boss beaten! '+PLANETS[planetIdx].name+' ring challenge! Fly through every glowing ring before time runs out!',5);
+}
+function endRings(){
+  ringGame=false; ringGroup.visible=false; secretGame=false; bonusSecret=null;
+}
+function updateRings(dt){
+  ringT-=dt;
+  const p=planePos();
+  ringList.forEach((q,i)=>{
+    q.m.visible=i>=ringIdx;
+    q.m.material.color.setHex(i===ringIdx?0xffee33:0x8899cc);
+    q.m.scale.setScalar(i===ringIdx?1+0.1*Math.sin(T*6):1);
+  });
+  const r=ringList[ringIdx];
+  if(r && p.distanceTo(r.pos)<curRingRadius*ringMul()){
+    burst(r.pos,SPARK,18,20);
+    sfx.good();
+    addScore(secretGame?SETTINGS.secretPointsPerRing:SETTINGS.pointsPerRing);
+    ringIdx++;
+    if(ringIdx>=ringList.length){ if(secretGame){ if(bonusSecret!==null) bonusDone(); else meetStar(); } else ringsDone(); return; }
+  }
+  if(ringT<=0){
+    sfx.bad();
+    resetPlane(); invinc=1.5;
+    buildRings();
+    say('Time is up! The rings are back. Try again!',3);
+    return;
+  }
+  setHint((secretGame?'Secret ':'')+'Ring '+(ringIdx+1)+' of '+ringList.length+'  ·  Time left: '+Math.ceil(ringT)+' s');
+}
+function ringsDone(){
+  if(planetIdx>=PLANETS.length-1){ meetAlien(); return; }
+  endRings();
+  planetIdx++;
+  goPlanet(planetIdx);
+  say('Rings cleared! Next stop: '+PLANETS[planetIdx].name+'! 🚀',5);
+}
+function startBonusSecret(key,nm,fact){
+  bonusSecret=key; secretGame=true; ringGame=true; secretLanding=false;
+  resetPlane();
+  refreshStorms();
+  invinc=2; shake=0;
+  planeModel.visible=true;
+  buildRings();
+  ringGroup.visible=true;
+  setWarn('');
+  setMode('moon');
+  $('moonDone').classList.add('hidden');
+  sfx.star();
+  say('Secret found on '+nm+'! Bonus points and a heart! Fun fact: '+fact+' Now a SECRET LEVEL: fast storms, fly through all the rings!',10);
+}
+function bonusDone(){
+  const key=bonusSecret, back=bonusReturn;
+  endRings();
+  health=Math.min(MAX_HEALTH,health+1);
+  addScore(SETTINGS.secretLevelPoints);
+  if(key==='earth'){
+    if(back==='fly'){ resetPlane(); refreshStorms(); invinc=2; setMode('fly'); }
+    else goEarth();
+  } else goPlanet(key);
+  sfx.star();
+  say('Secret level cleared! +'+SETTINGS.secretLevelPoints+' points and a heart!',5);
+}
+function meetAlien(){
+  endRings();
+  alienUnlocked=true; avatar='alien'; saveAvatar(); applyAvatar();
+  showFinalWin();
+}
+function meetStar(){
+  endRings();
+  starUnlocked=true; avatar='star'; saveAvatar(); applyAvatar();
+  showSecretWin();
+}
+function showFinalWin(){
+  setMoonView(false);
+  onPlanet=false;
+  storms.forEach(s=>{s.g.visible=false;});
+  setMode('win');
+  sfx.star();
+  showScreen(
+    '<h1>🏆🚀 You are the Space Champion!</h1>'+
+    '<p>You beat the Moon and cleared all eight planets: Earth, Mercury, Venus, Mars, Jupiter, Saturn, Uranus and Neptune!</p>'+
+    '<p>👽 You flew through every ring on Neptune, blasted off and met an alien! The alien is now your second pilot, with a new green plane. Play Again to start over with the alien!</p>'+
+    '<p>Score '+score+'. Best '+best+'.</p>'+
+    '<button class="big" id="againBtn">Play Again</button>'
+  );
+  $('againBtn').onclick=()=>{ clearProgress(); startGame(); };
+  $('againBtn').focus();
+}
+function showSecretWin(){
+  setMoonView(false);
+  onPlanet=false;
+  storms.forEach(s=>{s.g.visible=false;});
+  setMode('win');
+  sfx.star();
+  showScreen(
+    '<h1>🌟 You found the secret level!</h1>'+
+    '<p>You landed on the skinny runway and flew through every secret ring!</p>'+
+    '<p>🌟 You unlocked a third pilot: the Star Pilot, with a shiny gold plane! You can pick your pilot on the title screen.</p>'+
+    '<p>Score '+score+'. Best '+best+'.</p>'+
+    '<button class="big" id="againBtn">Play Again</button>'
+  );
+  $('againBtn').onclick=()=>{ clearProgress(); startGame(); };
+  $('againBtn').focus();
+}
+
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem(K+'stars')||'[]'); if(Array.isArray(s)) s.forEach(id=>{ if(CONTINENTS.some(c=>c.id===id)) stars.add(id); });
+    score=+localStorage.getItem(K+'score')||0; best=+localStorage.getItem(K+'best')||0;
+  }catch(e){}
+}
+function save(){
+  try{
+    localStorage.setItem(K+'stars',JSON.stringify([...stars]));
+    localStorage.setItem(K+'score',String(score));
+    localStorage.setItem(K+'best',String(best));
+  }catch(e){}
+}
+load();
+CONTINENTS.forEach(drawLabel);
+
+const $=id=>document.getElementById(id);
+function say(t,secs=2.2){ $('msg').textContent=t; msgT=secs; }
+function updateHud(){
+  $('hHearts').textContent=freeFly?'❤️ ∞ Free Fly':'❤️'.repeat(Math.max(0,health))+'🖤'.repeat(Math.max(0,startHP()-health));
+  $('hStars').textContent='⭐ '+stars.size+' / '+CONTINENTS.length;
+  $('hScore').textContent='Score '+score+'  Best '+best;
+}
+function addScore(n){ score+=n; best=Math.max(best,score); save(); updateHud(); }
+
+// ====== Sound ======
+let AC=null;
+function initAudio(){
+  if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} }
+  if(AC&&AC.state==='suspended') AC.resume();
+}
+function tone(f,d,type='sine',v=0.15,slide=0,delay=0){
+  if(!AC) return;
+  const t=AC.currentTime+delay, o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t);
+  if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);
+  g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(0.001,t+d);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+d+0.02);
+}
+function boom(){
+  if(!AC) return;
+  const len=Math.floor(AC.sampleRate*0.7), buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=AC.createBufferSource(); s.buffer=buf;
+  const fl=AC.createBiquadFilter(); fl.type='lowpass'; fl.frequency.value=700;
+  const g=AC.createGain(); g.gain.value=0.5;
+  s.connect(fl); fl.connect(g); g.connect(AC.destination); s.start();
+}
+const sfx={
+  good(){tone(523,.12,'square',.1);tone(784,.18,'square',.1,0,.1);},
+  bad(){tone(220,.35,'sawtooth',.12,-120);},
+  star(){[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.15,0,i*.12));},
+  land(){tone(320,.7,'triangle',.12,-200);},
+  splash(){tone(400,.3,'sine',.12,-250);}
+};
+
+// ====== Particles ======
+const pGeo=new THREE.SphereGeometry(0.35,6,4);
+const particles=[];
+function burst(pos,colors,n,speed){
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(pGeo,new THREE.MeshBasicMaterial({color:colors[i%colors.length]}));
+    m.position.copy(pos);
+    const v=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().multiplyScalar(speed*(0.4+Math.random()));
+    const life=0.7+Math.random()*0.8;
+    scene.add(m); particles.push({m,v,life,life0:life});
+  }
+  while(particles.length>220){const p=particles.shift(); scene.remove(p.m); p.m.material.dispose();}
+}
+const FIRE=[0xff5722,0xffc107,0xff9800,0xffffff];
+const WATER=[0x4fc3f7,0xffffff,0x29b6f6];
+const SPARK=[0xffd54f,0xffffff,0x81c784,0x64b5f6,0xf06292];
+function planePos(){ return P.u.clone().multiplyScalar(R+P.alt); }
+
+// ====== Storms ======
+const storms=[];const stormCloudMat=new THREE.MeshLambertMaterial({color:0x40405c});
+const boltMat=new THREE.MeshBasicMaterial({color:0xffee58});
+for(let i=0;i<SETTINGS.maxStorms;i++){
+  const g=new THREE.Group();
+  for(let k=0;k<5;k++){
+    const m=new THREE.Mesh(cloudGeo,stormCloudMat);
+    m.position.set((Math.random()-.5)*5,(Math.random()-.3)*1.8,(Math.random()-.5)*5);
+    m.scale.setScalar(1.8+Math.random()*1.4);
+    g.add(m);
+  }
+  const bolt=new THREE.Mesh(new THREE.ConeGeometry(0.7,3.2,4),boltMat);
+  bolt.rotation.x=Math.PI; bolt.position.y=-3.6; g.add(bolt);
+  g.visible=false;
+  scene.add(g);
+  storms.push({g,bolt,u:new THREE.Vector3(),pos:new THREE.Vector3(),phase:Math.random()*6.28});
+}
+function placeOne(s){
+  for(let tries=0;tries<60;tries++){
+    const d=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5);
+    if(d.lengthSq()<0.01) continue;
+    d.normalize();
+    if(d.dot(P.u)>0.93) continue;
+    const ax=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5);
+    ax.addScaledVector(d,-ax.dot(d));
+    if(ax.lengthSq()<0.0001) continue;
+    s.axis=ax.normalize();
+    s.u.copy(d); s.pos.copy(d).multiplyScalar(R+SETTINGS.flyHeight);
+    s.g.position.copy(s.pos);
+    s.g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);
+    return;
+  }
+}
+let stormTime=0, lastExtra=0;
+function stormsActive(){
+  if(secretGame) return SETTINGS.secretStorms;
+  if(onPlanet) return Math.min(SETTINGS.maxStorms,SETTINGS.planetStormBase+SETTINGS.planetStormPerLevel*planetIdx+(planetIdx===7?SETTINGS.neptuneExtraStorms:0));
+  const base=Math.ceil(SETTINGS.stormCount*(0.5+0.5*stars.size/CONTINENTS.length));
+  const extra=Math.floor(stormTime/SETTINGS.secondsPerExtraStorm);
+  return Math.min(SETTINGS.maxStorms,base+extra);
+}
+function refreshStorms(){
+  const n=stormsActive();
+  storms.forEach((s,i)=>{
+    const on=i<n;
+    if(on&&!s.g.visible) placeOne(s);
+    s.g.visible=on;
+  });
+}
+function resetPlane(){
+  P.u.copy(dirFromLatLon(35,-30));
+  const t=dirFromLatLon(45,10);
+  P.f.copy(t).addScaledVector(P.u,-t.dot(P.u)).normalize();
+  P.alt=SETTINGS.flyHeight; P.speed=SETTINGS.startSpeed; P.bank=0; P.vy=0;
+}
+function prepareWorld(){
+  resetPlane();
+  planeModel.visible=true;
+  storms.forEach(s=>{s.g.visible=false;});
+  refreshStorms();
+}
+
+// ====== Math questions ======
+let lastQ='';
+function genQ(L,ri){
+  const t=ri(0,5), t4=t%4;
+  let q,a,x,y,z;
+  if(L>7){
+    const k=L-7;
+    if(t===0){x=ri(12+k*2,30+k*3);y=ri(12,25+k);q=x+' × '+y+' = ?';a=x*y;}
+    else if(t===1){x=ri(15+k,25+k*2);q=x+'² = ?';a=x*x;}
+    else if(t===2){x=ri(10,40+k*10);y=ri(3,12);z=ri(3,12);const w=ri(5,50);q=x+' + '+y+' × '+z+' − '+w+' = ?';a=x+y*z-w;}
+    else if(t===3){x=ri(8,9+k);q='2 to the power of '+x+' = ?';a=Math.pow(2,x);}
+    else if(t===4){x=ri(100+k*50,999);y=ri(6,9);q=x+' × '+y+' = ?';a=x*y;}
+    else{const p=[15,35,45,75][ri(0,3)];const base=ri(2,30)*20;q=p+'% of '+base+' = ?';a=base*p/100;}
+    return {q,a};
+  }
+  if(L===1){
+    if(t4%2===0){x=ri(3,12);y=ri(2,9);q=x+' + '+y+' = ?';a=x+y;}
+    else{x=ri(8,20);y=ri(2,x-1);q=x+' − '+y+' = ?';a=x-y;}
+  } else if(L===2){
+    if(t4===0){x=ri(12,60);y=ri(11,39);q=x+' + '+y+' = ?';a=x+y;}
+    else if(t4===1){x=ri(40,99);y=ri(11,39);q=x+' − '+y+' = ?';a=x-y;}
+    else{x=ri(2,5);y=ri(2,9);q=x+' × '+y+' = ?';a=x*y;}
+  } else if(L===3){
+    if(t4===0){x=ri(25,89);y=ri(15,69);q=x+' + '+y+' = ?';a=x+y;}
+    else if(t4===1){x=ri(60,150);y=ri(15,59);q=x+' − '+y+' = ?';a=x-y;}
+    else{x=ri(3,10);y=ri(3,10);q=x+' × '+y+' = ?';a=x*y;}
+  } else if(L===4){
+    if(t4===0){x=ri(3,12);y=ri(3,12);q=x+' × '+y+' = ?';a=x*y;}
+    else if(t4===1){x=ri(2,12);y=ri(2,12);q=(x*y)+' ÷ '+y+' = ?';a=x;}
+    else if(t4===2){x=ri(120,480);y=ri(45,119);q=x+' − '+y+' = ?';a=x-y;}
+    else{x=ri(100,400);y=ri(50,299);q=x+' + '+y+' = ?';a=x+y;}
+  } else if(L===5){
+    if(t4===0){x=ri(12,49);y=ri(3,9);q=x+' × '+y+' = ?';a=x*y;}
+    else if(t4===1){x=ri(120,899);y=ri(120,799);q=x+' + '+y+' = ?';a=x+y;}
+    else if(t4===2){x=ri(10,60);y=ri(20,80);q='? + '+x+' = '+(x+y);a=y;}
+    else{x=ri(12,30);y=ri(3,12);q=(x*y)+' ÷ '+y+' = ?';a=x;}
+  } else if(L===6){
+    if(t4===0){x=ri(11,25);y=ri(11,19);q=x+' × '+y+' = ?';a=x*y;}
+    else if(t4===1){
+      const p=[10,20,25,50][ri(0,3)];
+      let base;
+      if(p===10) base=ri(2,20)*10; else if(p===20) base=ri(2,20)*5; else if(p===25) base=ri(3,30)*4; else base=ri(5,60)*2;
+      q=p+'% of '+base+' = ?'; a=base*p/100;
+    }
+    else if(t4===2){x=ri(11,20);q=x+'² = ?';a=x*x;}
+    else{x=ri(12,30);y=ri(6,15);q=(x*y)+' ÷ '+y+' = ?';a=x;}
+  } else {
+    if(t===0){x=ri(2,20);y=ri(2,9);z=ri(2,9);q=x+' + '+y+' × '+z+' = ?';a=x+y*z;}
+    else if(t===1){x=ri(2,15);y=ri(2,15);z=ri(2,9);q='('+x+' + '+y+') × '+z+' = ?';a=(x+y)*z;}
+    else if(t===2){x=ri(1,15);y=ri(x+1,x+25);q=x+' − '+y+' = ?';a=x-y;}
+    else if(t===3){x=ri(5,10);q='2 to the power of '+x+' = ?';a=Math.pow(2,x);}
+    else if(t===4){x=ri(12,25);q=x+'² = ?';a=x*x;}
+    else{x=ri(100,999);y=ri(3,9);q=x+' × '+y+' = ?';a=x*y;}
+  }
+  return {q,a};
+}
+function makeQuestion(level){
+  const ri=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+  let it=null;
+  for(let tries=0;tries<6;tries++){
+    it=genQ(level>7?level:Math.max(1,Math.min(7,level+DIFFS[difficulty].mathShift)),ri);
+    if(it.q!==lastQ) break;
+  }
+  lastQ=it.q;
+  return it;
+}
+function parseAns(s){
+  s=String(s).trim().replace(/[−–—]/g,'-').replace(/,/g,'').replace(/\s+/g,'');
+  if(!/^-?\d+$/.test(s)) return null;
+  return parseInt(s,10);
+}
+
+// ====== Modes, screens, touch ======
+const touchOn=('ontouchstart' in window)||(navigator.maxTouchPoints>0);
+let lastWarn='';
+function setTouch(show){
+  const on=show&&touchOn;
+  $('touch').style.display=on?'flex':'none';
+  document.documentElement.style.setProperty('--tb',on?'76px':'0px');
+}
+function setMode(m){
+  mode=m;
+  const play=(m==='fly'||m==='takeoff'||m==='landing'||m==='descend'||m==='moon'||m==='earth');
+  setTouch(play);
+  $('moonDone').classList.toggle('hidden',m!=='moon'||freeFly);
+  $('freeExit').classList.toggle('hidden',!(freeFly&&play));
+  $('freePlanet').classList.toggle('hidden',!(freeFly&&play));
+  updateFreeBtn();
+  $('earthDone').classList.toggle('hidden',m!=='earth'||freeFly);
+  $('hud').classList.toggle('hidden',m==='title');
+  $('miniMap').classList.toggle('hidden',!play);
+  $('altMeter').classList.toggle('hidden',!play);
+  if(!play){ setWarn(''); setHint(''); }
+}
+function setHint(h){ if(h!==lastHint){ lastHint=h; $('hint').textContent=h; } }
+function setWarn(w){ if(w!==lastWarn){ lastWarn=w; $('warn').textContent=w; } }
+function showScreen(html){ const s=$('screen'); s.innerHTML=html; s.classList.remove('hidden'); }
+function hideScreen(){ $('screen').classList.add('hidden'); }
+
+function pilotList(){
+  const l=['robot'];
+  if(alienUnlocked) l.push('alien');
+  if(starUnlocked) l.push('star');
+  BOUGHT.forEach(x=>l.push(x));
+  return l;
+}
+function showTitle(){
+  setMode('title');
+  const progress=CONTINENTS.map(c=>(stars.has(c.id)?'⭐':'☆')+' '+c.name).join(' · ');
+  showScreen(
+    '<h1>🌍 '+GAME+'</h1><div class="by">By '+DESIGNERS+'</div>'+
+    '<p>✈️ Arrow keys (or A and D) to turn. Up climbs and Down dives. Do not fly too low, and land gently!</p>'+
+    '<p>Dodge the dark storms ⛈️. Fly into a yellow pillar and press Space to teleport above the continent, then steer down and land on the runway. Then type the answers to beat the bad guys!</p>'+
+    '<p>Win a ⭐ on every continent to win the game.</p>'+
+    (avatar==='dragon'?'<p>🔥 Hold F (or tap the 💥 button) to breathe fire and zap storm clouds!</p>':(beamOwned?'<p>💥 Hold F (or tap the 💥 button) to shoot a beam and zap storm clouds!</p>':''))+
+    '<p>Win super fast (under '+Math.round(SETTINGS.bonusTimeLimit/60)+' minutes) to get bonus points and blast off to the Moon and the other planets! 🌙🚀</p>'+
+    '<p style="font-size:13px;opacity:.85">'+progress+'</p>'+
+    '<p id="powerTxt" style="font-size:15px;color:#9ef0ff;font-weight:700">⚡ Power: '+POWER_TEXT[avatar]+'</p>'+
+    '<div style="margin-top:8px;font-weight:700">Pick your level:</div>'+
+    '<div id="diffRow" style="display:flex;gap:10px;justify-content:center;margin-top:6px">'+
+    Object.keys(DIFFS).map(k=>'<button class="small diffBtn" data-d="'+k+'" style="font-size:18px;padding:8px 18px;font-weight:800;'+(k===difficulty?'background:#4caf50;border-color:#fff':'')+'">'+DIFFS[k].label+'</button>').join('')+
+    '</div>'+
+    '<button class="small" id="freeBtn" style="font-size:16px">🕊️ Free Fly (visit all the planets, infinite lives, no crashes)</button>'+
+    '<button class="small" id="storeBtn" style="font-size:16px">🛒 Pilot Store (your points: '+score+')</button>'+
+    (pilotList().length>1?'<button class="small" id="pilotBtn" style="font-size:16px">Pilot: '+AVATAR_NAMES[avatar]+' (tap to switch)</button>':'')+
+    '<button class="big" id="startBtn">Start</button>'+
+    (stars.size>0?'<button class="small" id="resetBtn">Start over</button>':'')
+  );
+  $('startBtn').onclick=()=>{
+    if(stars.size>=CONTINENTS.length) clearProgress();
+    startGame();
+  };
+  $('storeBtn').onclick=showStore;
+  $('freeBtn').onclick=showFreeOptions;
+  const pb=$('pilotBtn');
+  if(pb) pb.onclick=()=>{
+    const l=pilotList();
+    avatar=l[(l.indexOf(avatar)+1)%l.length]; saveAvatar(); applyAvatar();
+    pb.textContent='Pilot: '+AVATAR_NAMES[avatar]+' (tap to switch)';
+    $('powerTxt').textContent='⚡ Power: '+POWER_TEXT[avatar];
+  };
+  const rb=$('resetBtn');
+  if(rb) rb.onclick=()=>{ clearProgress(); startGame(); };
+  document.querySelectorAll('.diffBtn').forEach(b=>{
+    b.onclick=()=>{
+      difficulty=b.dataset.d; applyDifficulty();
+      document.querySelectorAll('.diffBtn').forEach(x=>{ x.style.background=(x.dataset.d===difficulty)?'#4caf50':'transparent'; x.style.borderColor=(x.dataset.d===difficulty)?'#fff':'#fff8'; });
+    };
+  });
+  $('startBtn').focus();
+}
+let freeTrail='rainbow';
+try{ const ft=localStorage.getItem(K+'freeTrail'); if(ft) freeTrail=ft; }catch(e){}
+function showFreeOptions(){
+  if(freeTrail!=='rainbow'&&!TRAILS_OWNED.has(freeTrail)) freeTrail='rainbow';
+  const sel='background:#4caf50;border-color:#fff';
+  let h='<h1>🕊️ Free Fly Options</h1><p>Pick how you want to fly. Infinite lives, no crashes!</p>';
+  h+='<div style="font-weight:800;margin-top:6px">Your pilot</div><div>';
+  pilotList().forEach(k=>{
+    h+='<button class="small foPilot" data-k="'+k+'" style="font-size:16px;'+(k===avatar?sel:'')+'">'+AVATAR_NAMES[k]+'</button> ';
+  });
+  h+='</div><p style="font-size:14px;color:#9ef0ff">'+POWER_TEXT[avatar]+'</p>';
+  h+='<div style="font-weight:800;margin-top:6px">Your trail</div><div>';
+  const tl=['rainbow'].concat(Object.keys(TRAILS).filter(k=>k!=='rainbow'&&TRAILS_OWNED.has(k)));
+  tl.forEach(k=>{
+    h+='<button class="small foTrail" data-k="'+k+'" style="font-size:16px;'+(k===freeTrail?sel:'')+'">'+(k==='rainbow'?'🌈 Rainbow (free)':TRAILS[k].label)+'</button> ';
+  });
+  h+='</div><p style="font-size:13px;opacity:.8">Buy more trails in the Pilot Store!</p>';
+  if(beamOwned){
+    h+='<div style="font-weight:800;margin-top:6px">Your beam</div><div>';
+    Object.keys(BEAM_STYLES).forEach(k=>{
+      h+='<button class="small foBeam" data-k="'+k+'" style="font-size:16px;'+(k===beamStyle?sel:'')+'">'+BEAM_STYLES[k].label+'</button> ';
+    });
+    h+='</div>';
+  }
+  h+='<button class="big" id="foGo">Start Free Fly</button><button class="small" id="foBack">Back</button>';
+  showScreen(h);
+  document.querySelectorAll('.foPilot').forEach(b=>{
+    b.onclick=()=>{ avatar=b.dataset.k; saveAvatar(); applyAvatar(); sfx.good(); showFreeOptions(); };
+  });
+  document.querySelectorAll('.foTrail').forEach(b=>{
+    b.onclick=()=>{ freeTrail=b.dataset.k; try{ localStorage.setItem(K+'freeTrail',freeTrail); }catch(e){} sfx.good(); showFreeOptions(); };
+  });
+  document.querySelectorAll('.foBeam').forEach(b=>{
+    b.onclick=()=>{ beamStyle=b.dataset.k; try{ localStorage.setItem(K+'beamStyle',beamStyle); }catch(e){} sfx.good(); showFreeOptions(); };
+  });
+  $('foGo').onclick=()=>startGame(true);
+  $('foBack').onclick=showTitle;
+  $('foGo').focus();
+}
+function showStore(){
+  const have={robot:true,alien:alienUnlocked,star:starUnlocked};
+  let h='<h1>🛒 Pilot Store</h1><p>Your points: <b>'+score+'</b>. Spend points to upgrade your pilot power!</p>';
+  ['robot','alien','star'].forEach(k=>{
+    const lv=UPG[k], max=SETTINGS.upgradeMaxLevel, cost=SETTINGS.upgradeBaseCost*(lv+1);
+    h+='<div style="border:2px solid '+(avatar===k?'#ffca28':'#fff6')+';border-radius:14px;padding:8px 14px;margin:6px 0;min-width:min(86vw,440px)">';
+    h+='<div style="font-size:20px;font-weight:800">'+AVATAR_NAMES[k]+(avatar===k?' ✅':'')+'</div>';
+    if(!have[k]){
+      h+='<div style="opacity:.8">🔒 Locked. Meet this pilot in the game to unlock it.</div>';
+    } else {
+      h+='<div>Level '+lv+' of '+max+': '+UPG_TEXT[k]()+'</div>';
+      h+='<button class="small stChoose" data-k="'+k+'">Choose</button> ';
+      if(lv<max) h+='<button class="small stBuy" data-k="'+k+'" style="'+(score>=cost?'background:#4caf50':'opacity:.6')+'">Upgrade: '+cost+' points</button>';
+      else h+='<span style="font-weight:800;color:#ffd54f">MAX!</span>';
+    }
+    h+='</div>';
+  });
+  {
+    const lv=UPG.hearts, max=SETTINGS.upgradeMaxLevel, cost=SETTINGS.upgradeBaseCost*(lv+1);
+    h+='<div style="border:2px solid #fff6;border-radius:14px;padding:8px 14px;margin:6px 0;min-width:min(86vw,440px)">';
+    h+='<div style="font-size:20px;font-weight:800">❤️ Extra Hearts</div>';
+    h+='<div>Level '+lv+' of '+max+': start with '+(lv*SETTINGS.heartsPerLevel)+' extra hearts</div>';
+    if(lv<max) h+='<button class="small" id="heartBuy" style="'+(score>=cost?'background:#4caf50':'opacity:.6')+'">Upgrade: '+cost+' points</button>';
+    else h+='<span style="font-weight:800;color:#ffd54f">MAX!</span>';
+    h+='</div>';
+    h+='<div style="border:2px solid #fff6;border-radius:14px;padding:8px 14px;margin:6px 0;min-width:min(86vw,440px)">';
+    h+='<div style="font-size:20px;font-weight:800">💥 Storm Beam</div>';
+    if(beamOwned){
+      h+='<div style="font-weight:800;color:#ffd54f">You own it! Hold F to shoot. Infinite beams!</div>';
+      h+='<div>Pick your beam: '+BEAM_STYLES[beamStyle].desc+'</div>';
+      Object.keys(BEAM_STYLES).forEach(k=>{
+        h+='<button class="small stBeam" data-k="'+k+'" style="'+(k===beamStyle?'background:#4caf50;border-color:#fff':'')+'">'+BEAM_STYLES[k].label+'</button> ';
+      });
+    }
+    else{
+      h+='<div>Shoot a beam that zaps storm clouds. Infinite beams!</div>';
+      h+='<button class="small" id="beamBuy" style="'+(score>=SETTINGS.beamCost?'background:#4caf50':'opacity:.6')+'">Buy: '+SETTINGS.beamCost+' points</button>';
+    }
+    h+='</div>';
+  }
+  h+='<div style="border:2px solid #fff6;border-radius:14px;padding:8px 14px;margin:6px 0;min-width:min(86vw,440px)">';
+  h+='<div style="font-size:20px;font-weight:800">⏭ Planet Skips</div>';
+  h+='<div>Skip a whole planet and everything in it, and still get all its points! You have <b>'+skips+'</b>.</div>';
+  h+='<button class="small" id="skipBuy" style="'+(score>=SETTINGS.skipTokenCost?'background:#4caf50':'opacity:.6')+'">Buy one: '+SETTINGS.skipTokenCost+' points</button>';
+  h+='</div>';
+  h+='<h2 style="margin:10px 0 2px">🦄 New Pilots</h2>';
+  [['unicorn',SETTINGS.unicornCost],['dragon',SETTINGS.dragonCost]].forEach(a=>{
+    const k=a[0], cost=a[1], own=BOUGHT.has(k);
+    h+='<div style="border:2px solid '+(avatar===k?'#ffca28':'#fff6')+';border-radius:14px;padding:8px 14px;margin:6px 0;min-width:min(86vw,440px)">';
+    h+='<div style="font-size:20px;font-weight:800">'+AVATAR_NAMES[k]+(avatar===k?' ✅':'')+'</div>';
+    h+='<div>'+POWER_TEXT[k]+'</div>';
+    if(own){
+      h+='<button class="small stChoose" data-k="'+k+'">Choose</button> ';
+      const lv=UPG[k], cst=SETTINGS.upgradeBaseCost*(lv+1);
+      h+='<div>Level '+lv+' of '+SETTINGS.upgradeMaxLevel+': '+UPG_TEXT[k]()+'</div>';
+      if(lv<SETTINGS.upgradeMaxLevel) h+='<button class="small stBuy" data-k="'+k+'" style="'+(score>=cst?'background:#4caf50':'opacity:.6')+'">Upgrade: '+cst+' points</button>';
+      else h+='<span style="font-weight:800;color:#ffd54f">MAX!</span>';
+    }
+    else h+='<button class="small stBuyPilot" data-k="'+k+'" data-c="'+cost+'" style="'+(score>=cost?'background:#4caf50':'opacity:.6')+'">Buy: '+cost+' points</button>';
+    h+='</div>';
+  });
+  h+='<h2 style="margin:10px 0 2px">🌈 Trails</h2><div>In Free Fly, everyone gets the rainbow trail for free!</div>';
+  Object.keys(TRAILS).forEach(k=>{
+    const t=TRAILS[k], own=TRAILS_OWNED.has(k);
+    h+='<div style="border:2px solid '+(curTrail===k?'#ffca28':'#fff6')+';border-radius:14px;padding:6px 14px;margin:5px 0;min-width:min(86vw,440px)"><b>'+t.label+'</b> ';
+    if(own) h+='<button class="small stTrailUse" data-k="'+k+'" style="'+(curTrail===k?'background:#4caf50;border-color:#fff':'')+'">'+(curTrail===k?'Using ✅':'Use')+'</button>';
+    else h+='<button class="small stTrailBuy" data-k="'+k+'" data-c="'+t.cost+'" style="'+(score>=t.cost?'background:#4caf50':'opacity:.6')+'">Buy: '+t.cost+' points</button>';
+    h+='</div>';
+  });
+  h+='<button class="big" id="stBack">Back</button>';
+  showScreen(h);
+  document.querySelectorAll('.stChoose').forEach(b=>{
+    b.onclick=()=>{ avatar=b.dataset.k; saveAvatar(); applyAvatar(); sfx.good(); showStore(); };
+  });
+  document.querySelectorAll('.stBuy').forEach(b=>{
+    b.onclick=()=>{
+      const k=b.dataset.k, cost=SETTINGS.upgradeBaseCost*(UPG[k]+1);
+      if(score<cost||UPG[k]>=SETTINGS.upgradeMaxLevel){ sfx.bad(); return; }
+      score-=cost; UPG[k]++; saveUpg(); save(); updateHud(); sfx.star(); showStore();
+    };
+  });
+  document.querySelectorAll('.stBeam').forEach(b=>{
+    b.onclick=()=>{
+      beamStyle=b.dataset.k;
+      try{ localStorage.setItem(K+'beamStyle',beamStyle); }catch(e){}
+      sfx.good(); showStore();
+    };
+  });
+  const hb=$('heartBuy');
+  if(hb) hb.onclick=()=>{
+    const cost=SETTINGS.upgradeBaseCost*(UPG.hearts+1);
+    if(score<cost||UPG.hearts>=SETTINGS.upgradeMaxLevel){ sfx.bad(); return; }
+    score-=cost; UPG.hearts++; saveUpg(); save(); updateHud(); sfx.star(); showStore();
+  };
+  const sb=$('skipBuy');
+  if(sb) sb.onclick=()=>{
+    if(score<SETTINGS.skipTokenCost){ sfx.bad(); return; }
+    score-=SETTINGS.skipTokenCost; skips++; saveSkips(); save(); updateHud(); sfx.star(); showStore();
+  };
+  const bb=$('beamBuy');
+  if(bb) bb.onclick=()=>{
+    if(score<SETTINGS.beamCost||beamOwned){ sfx.bad(); return; }
+    score-=SETTINGS.beamCost; beamOwned=true;
+    try{ localStorage.setItem(K+'beam','1'); }catch(e){}
+    save(); updateHud(); updateBeamBtn(); sfx.star(); showStore();
+  };
+  document.querySelectorAll('.stBuyPilot').forEach(b=>{
+    b.onclick=()=>{
+      const k=b.dataset.k, cost=+b.dataset.c;
+      if(score<cost||BOUGHT.has(k)){ sfx.bad(); return; }
+      score-=cost; BOUGHT.add(k); avatar=k; saveBought(); saveAvatar(); applyAvatar(); save(); updateHud(); sfx.star(); showStore();
+    };
+  });
+  document.querySelectorAll('.stTrailBuy').forEach(b=>{
+    b.onclick=()=>{
+      const k=b.dataset.k, cost=+b.dataset.c;
+      if(score<cost||TRAILS_OWNED.has(k)){ sfx.bad(); return; }
+      score-=cost; TRAILS_OWNED.add(k); curTrail=k; saveBought(); save(); updateHud(); sfx.star(); showStore();
+    };
+  });
+  document.querySelectorAll('.stTrailUse').forEach(b=>{
+    b.onclick=()=>{ curTrail=b.dataset.k; saveBought(); sfx.good(); showStore(); };
+  });
+  $('stBack').onclick=showTitle;
+}
+function clearProgress(){
+  stars.clear(); score=0; save();
+  CONTINENTS.forEach(drawLabel);
+}
+function showOver(){
+  setMode('over');
+  showScreen(
+    '<h1>💥 Your plane blew up!</h1>'+
+    '<p>You have '+stars.size+' of '+CONTINENTS.length+' stars. Score '+score+'. Best '+best+'.</p>'+
+    '<p>If you play again, you lose your stars and start over.</p>'+
+    '<button class="big" id="againBtn">Play Again</button>'  );
+  $('againBtn').onclick=()=>{ clearProgress(); startGame(); };
+  $('againBtn').focus();
+}
+function showWin(){
+  setMode('win');
+  sfx.star();
+  showScreen(
+    '<h1>🏆 You win!</h1>'+
+    '<p>You earned a star on every continent! ⭐⭐⭐⭐⭐⭐⭐</p>'+
+    (gotBonus?'<p>🌙 You were fast and got '+SETTINGS.bonusPoints+' bonus points!</p>':'')+
+    '<p>Score '+score+'. Best '+best+'.</p>'+
+    '<button class="big" id="againBtn">Play Again</button>'
+  );
+  $('againBtn').onclick=()=>{ clearProgress(); startGame(); };
+  $('againBtn').focus();
+}
+function startGame(ff){
+  freeFly=!!ff;
+  initAudio();
+  hideScreen();
+  if(!freeFly&&stars.size>=CONTINENTS.length) clearProgress();
+  applyDifficulty();
+  MAX_HEALTH=Math.max(5,startHP());
+  health=startHP();
+  stormTime=0; lastExtra=0;
+  onPlanet=false; planetIdx=0;
+  setMoonView(false); runTime=0; gotBonus=false;
+  endRings(); secretLanding=false;
+  shieldT=0; psec.found.clear();
+  placePsec('earth');
+  prepareWorld();
+  buildFreeRings();
+  invinc=2; shake=0; landCool=0.5;
+  planeModel.visible=true;
+  $('battle').classList.add('hidden');
+  B=null;
+  setMode('fly');
+  updateHud();
+  say(freeFly?'Free Fly! Infinite lives. Fly anywhere you like!':'Fly into a yellow pillar and press Space to land!',3.5);
+}
+
+// ====== Input ======
+const keys={};
+const tmpA=new THREE.Vector3(), tmpB=new THREE.Vector3(), tmpC=new THREE.Vector3(), mat=new THREE.Matrix4();
+let B=null, T=0, trailT=0;
+window.addEventListener('keydown',e=>{
+  initAudio();
+  if(e.code==='Escape'&&freeFly&&mode!=='title'){ leaveFree(); return; }
+  if(mode==='battle') return;
+  const play=(mode==='fly'||mode==='takeoff'||mode==='landing'||mode==='descend'||mode==='moon'||mode==='earth');
+  if(play && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  keys[e.code]=true;
+  if(e.code==='Space' && !e.repeat) tryLand();
+});
+window.addEventListener('keyup',e=>{ keys[e.code]=false; });
+window.addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+window.addEventListener('pointerdown',initAudio);
+function bindHold(id,code){
+  const b=$(id);
+  const on=e=>{ e.preventDefault(); keys[code]=true; };
+  const off=e=>{ e.preventDefault(); keys[code]=false; };
+  b.addEventListener('pointerdown',on);
+  b.addEventListener('pointerup',off);
+  b.addEventListener('pointercancel',off);
+  b.addEventListener('pointerleave',off);
+}
+bindHold('tbL','ArrowLeft'); bindHold('tbR','ArrowRight'); bindHold('tbU','ArrowUp'); bindHold('tbD','ArrowDown'); bindHold('tbF','KeyF');
+$('tbLand').addEventListener('pointerdown',e=>{ e.preventDefault(); initAudio(); tryLand(); });
+
+// ====== Yellow landing pillars ======
+const pillars=[];
+(function(){
+  const geo=new THREE.CylinderGeometry(SETTINGS.pillarRadius,SETTINGS.pillarRadius,SETTINGS.pillarHeight,24,1,true);
+  CONTINENTS.forEach(c=>{
+    const mat=new THREE.MeshBasicMaterial({color:0xffe033,transparent:true,opacity:0.35,side:THREE.DoubleSide,depthWrite:false});
+    const m=new THREE.Mesh(geo,mat);
+    const d=dirFromLatLon(c.center[0],c.center[1]);
+    m.position.copy(d).multiplyScalar(R+SETTINGS.pillarHeight/2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);
+    m.visible=false;
+    scene.add(m);
+    pillars.push({c,m,d,mat});
+  });
+})();
+function pillarAt(){
+  const need=Math.cos(SETTINGS.pillarRadius/R);
+  for(const p of pillars){
+    if(stars.has(p.c.id)) continue;
+    if(P.u.dot(p.d)>need) return p.c;
+  }
+  return null;
+}
+
+// ====== Runway ======
+const runway=new THREE.Group(); runway.visible=false; scene.add(runway);
+(function(){
+  const L=SETTINGS.runwayLength, W=SETTINGS.runwayWidth;
+  const asph=new THREE.MeshLambertMaterial({color:0x2b2b33});
+  const white=new THREE.MeshBasicMaterial({color:0xffffff});
+  const lite=new THREE.MeshBasicMaterial({color:0xffe033});
+  const base=new THREE.Mesh(new THREE.BoxGeometry(W,0.5,L),asph); runway.add(base);
+  for(let i=-4;i<=4;i++){
+    const d=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.55,3),white);
+    d.position.set(0,0.02,i*L/9); runway.add(d);
+  }
+  for(let i=0;i<=8;i++){
+    [-1,1].forEach(sd=>{
+      const l=new THREE.Mesh(new THREE.SphereGeometry(0.6,8,6),lite);
+      l.position.set(sd*(W/2-0.5),0.5,-L/2+i*L/8); runway.add(l);
+    });
+  }
+  [-1,1].forEach(e=>{
+    for(let k=-2;k<=2;k++){
+      const s=new THREE.Mesh(new THREE.BoxGeometry(1,0.55,4),white);
+      s.position.set(k*2.6,0.02,e*(L/2-3)); runway.add(s);
+    }
+  });
+})();
+const RW={d:new THREE.Vector3(0,1,0),x:new THREE.Vector3(1,0,0),z:new THREE.Vector3(0,0,1)};
+let curRunwayLen=SETTINGS.runwayLength;
+let curRunwayWidth=SETTINGS.runwayWidth;
+function setupRunway(c){
+  const d=dirFromLatLon(c.center[0],c.center[1]);
+  const ref=Math.abs(d.y)>0.9?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
+  const e=new THREE.Vector3().crossVectors(ref,d).normalize();
+  const z0=new THREE.Vector3().crossVectors(e,d).normalize();
+  const cidx=CONTINENTS.indexOf(c);
+  let best=-1,bz=z0.clone();
+  for(let k=0;k<12;k++){
+    const z=z0.clone().applyAxisAngle(d,k*Math.PI/6);
+    const x=new THREE.Vector3().crossVectors(d,z).normalize();
+    let score=0;
+    for(let a=-SETTINGS.approachDistance;a<=30;a+=8){
+      for(const s of [-12,0,12]){
+        const v=d.clone().multiplyScalar(R).addScaledVector(z,a).addScaledVector(x,s).normalize();
+        if(continentIndexAt(v.x,v.y,v.z).ci===cidx) score++;
+      }
+    }
+    if(score>best){best=score;bz=z;}
+  }
+  curRunwayLen=Math.max(SETTINGS.runwayMinLength,SETTINGS.runwayLength-(c.level-1)*SETTINGS.runwayShorterPerLevel);
+  curRunwayWidth=Math.max(SETTINGS.runwayMinWidth,SETTINGS.runwayWidth-(c.level-1)*SETTINGS.runwayNarrowerPerLevel);
+  runway.scale.set(curRunwayWidth/SETTINGS.runwayWidth,1,curRunwayLen/SETTINGS.runwayLength);
+  RW.d.copy(d); RW.z.copy(bz); RW.x.crossVectors(d,bz).normalize();
+  mat.makeBasis(RW.x,RW.d,RW.z);
+  runway.quaternion.setFromRotationMatrix(mat);
+  runway.position.copy(d).multiplyScalar(R+0.2);
+}
+function setupSecretRunway(){
+  const d=secret.d.clone();
+  const ref=Math.abs(d.y)>0.9?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);
+  const e=new THREE.Vector3().crossVectors(ref,d).normalize();
+  const z=new THREE.Vector3().crossVectors(e,d).normalize();
+  curRunwayLen=SETTINGS.secretRunwayLength;
+  curRunwayWidth=SETTINGS.secretRunwayWidth;
+  runway.scale.set(curRunwayWidth/SETTINGS.runwayWidth,1,curRunwayLen/SETTINGS.runwayLength);
+  RW.d.copy(d); RW.z.copy(z); RW.x.crossVectors(d,z).normalize();
+  mat.makeBasis(RW.x,RW.d,RW.z);
+  runway.quaternion.setFromRotationMatrix(mat);
+  runway.position.copy(d).multiplyScalar(R+0.2);
+}
+function teleportToApproach(){
+  const side=(Math.random()-.5)*(secretLanding?6:20);
+  const dist=secretLanding?SETTINGS.secretApproachDistance:SETTINGS.approachDistance;
+  P.u.copy(RW.d).multiplyScalar(R).addScaledVector(RW.z,-dist).addScaledVector(RW.x,side).normalize();
+  P.f.copy(RW.z).addScaledVector(P.u,-RW.z.dot(P.u)).normalize();
+  P.alt=SETTINGS.approachHeight; P.speed=SETTINGS.descentSpeed; P.bank=0; P.vy=0; P.sink=SETTINGS.descentRate;
+}
+function onRunway(){
+  const o=tmpA.copy(P.u).sub(RW.d);
+  const a=o.dot(RW.z)*R, s=o.dot(RW.x)*R;
+  return Math.abs(a)<=curRunwayLen/2 && Math.abs(s)<=curRunwayWidth/2;
+}
+function startSecretLanding(){
+  secretLanding=true;
+  setupSecretRunway();
+  storms.forEach(s=>{s.g.visible=false;});
+  teleportToApproach();
+  setMode('descend'); setWarn('');
+  planeModel.visible=true;
+  sfx.land();
+  say('You found the secret hole! Land on the skinny runway!',4);
+}
+function startSecretRings(){
+  secretLanding=false; secretGame=true; ringGame=true; bonusSecret=null;
+  moonMesh.material.map=makePlanetTexture(SECRET_PLANET); moonMesh.material.needsUpdate=true;
+  ringMesh.visible=false;
+  resetPlane();
+  refreshStorms();
+  invinc=2; shake=0;
+  planeModel.visible=true;
+  buildRings();
+  ringGroup.visible=true;
+  setWarn('');
+  setMode('moon');
+  $('moonDone').classList.add('hidden');
+  sfx.star();
+  say('Secret level! Fly through all the rings before time runs out!',5);
+}
+
+// ====== Free Fly floating rings ======
+const freeRingGroup=new THREE.Group(); scene.add(freeRingGroup);
+let freeRings=[], freeRingTotal=0, freeRingGot=0;
+const FREE_RING_COUNT=10;   // how many gold rings float around in Free Fly
+const FREE_RING_SIZE=8;     // how big each Free Fly ring is, in meters
+// ====== Free Fly hidden super ring (one in every place, not on the map) ======
+const SUPER_LAT=[25,-30,40,-15,-35,10,-45,30,15];   // places 0-7 are the planets, 8 is Earth
+const SUPER_LON=[-80,100,-20,60,-120,150,20,-50,100];
+const superFound=new Set();
+try{ JSON.parse(localStorage.getItem(K+'super')||'[]').forEach(n=>{ if(n>=0&&n<=8) superFound.add(n); }); }catch(e){}
+const superRing={m:new THREE.Mesh(new THREE.TorusGeometry(SETTINGS.superRingSize,0.7,8,28),new THREE.MeshBasicMaterial({color:0xff00ff})),pos:new THREE.Vector3(),d:new THREE.Vector3(),on:false,hinted:false};
+superRing.m.visible=false; scene.add(superRing.m);
+function superKey(){ return onPlanet?planetIdx:8; }
+function placeSuper(){
+  const k=superKey();
+  superRing.on=freeFly&&!superFound.has(k);
+  superRing.m.visible=superRing.on;
+  superRing.hinted=false;
+  if(!superRing.on) return;
+  const d=dirFromLatLon(SUPER_LAT[k],SUPER_LON[k]);
+  superRing.d.copy(d);
+  superRing.pos.copy(d).multiplyScalar(R+7);
+  superRing.m.position.copy(superRing.pos);
+  const tan=new THREE.Vector3().crossVectors(d,new THREE.Vector3(0,1,0)).normalize();
+  superRing.m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tan);
+}
+// ====== Trails ======
+const trailGeo=new THREE.SphereGeometry(0.7,6,4);
+const boltGeo=new THREE.BoxGeometry(0.25,0.25,2);
+let trail2T=0, trailI=0;
+function makeTrail(dt){
+  if(!(mode==='fly'||mode==='moon'||mode==='earth'||mode==='takeoff')) return;
+  const tk=freeFly?(TRAILS[freeTrail]?freeTrail:'rainbow'):curTrail, cols=TRAILS[tk].colors;
+  trail2T+=dt;
+  if(trail2T<(tk==='smoke'?0.06:0.03)) return;
+  trail2T=0; trailI++;
+  burst(planePos().addScaledVector(P.f,-2.6),[cols[trailI%cols.length]],1,tk==='smoke'?2:3);
+  if(tk==='lightning'&&particles.length){
+    const pm=particles[particles.length-1].m;
+    pm.geometry=boltGeo;
+    pm.position.x+=(Math.random()-.5)*2;
+    pm.position.y+=(Math.random()-.5)*2;
+    pm.position.z+=(Math.random()-.5)*2;
+    pm.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+  } else if(tk!=='smoke'&&particles.length) particles[particles.length-1].m.geometry=trailGeo;
+}
+function clearFreeRings(){
+  freeRings.forEach(r=>{ freeRingGroup.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); });
+  freeRings=[];
+}
+function buildFreeRings(){
+  placeSuper();
+  clearFreeRings();
+  if(!freeFly) return;
+  freeRingTotal=FREE_RING_COUNT; freeRingGot=0;
+  for(let i=0;i<FREE_RING_COUNT;i++){
+    let d;
+    for(let t=0;t<30;t++){
+      d=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5);
+      if(d.lengthSq()<0.01) continue;
+      d.normalize();
+      if(d.dot(P.u)<0.95) break;
+    }
+    const alt=4.5+Math.random()*9;
+    const tan=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5);
+    tan.addScaledVector(d,-tan.dot(d));
+    if(tan.lengthSq()<0.0001) tan.set(1,0,0).addScaledVector(d,-d.x);
+    tan.normalize();
+    const m=new THREE.Mesh(new THREE.TorusGeometry(FREE_RING_SIZE,0.8,8,28),new THREE.MeshBasicMaterial({color:0xffd54f}));
+    const pos=d.clone().multiplyScalar(R+alt);
+    m.position.copy(pos);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tan);
+    freeRingGroup.add(m);
+    freeRings.push({m,pos,d});
+  }
+}
+function updateFreeRings(){
+  if(!freeFly||!(mode==='fly'||mode==='moon'||mode==='earth')) return;
+  if(superRing.on){
+    superRing.m.material.color.setHSL((T*0.6)%1,1,0.6);
+    superRing.m.scale.setScalar(1+0.1*Math.sin(T*6));
+    const dd=planePos().distanceTo(superRing.pos);
+    if(dd<SETTINGS.superRingSize){
+      const k=superKey();
+      superFound.add(k);
+      try{ localStorage.setItem(K+'super',JSON.stringify([...superFound])); }catch(e){}
+      burst(superRing.pos,SPARK.concat(TRAILS.rainbow.colors),60,35);
+      sfx.star();
+      superRing.on=false; superRing.m.visible=false;
+      say('🌈 SUPER RING found on '+(k===8?'Earth':PLANETS[k].name)+'! You have found '+superFound.size+' of 9 super rings!',6);
+    } else if(dd<70&&!superRing.hinted){
+      superRing.hinted=true;
+      say('✨ Something sparkly is close by...',2.5);
+    }
+  }
+  const p=planePos();
+  for(let i=freeRings.length-1;i>=0;i--){
+    const r=freeRings[i];
+    r.m.scale.setScalar(1+0.08*Math.sin(T*5+i));
+    if(p.distanceTo(r.pos)<FREE_RING_SIZE){
+      burst(r.pos,SPARK,18,20);
+      sfx.good();
+      freeRingGroup.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose();
+      freeRings.splice(i,1);
+      freeRingGot++;
+      if(freeRings.length===0){
+        say('All '+freeRingTotal+' rings collected! Here come new ones!',3);
+        sfx.star();
+        buildFreeRings();
+      } else say('Ring '+freeRingGot+' of '+freeRingTotal+'!',1.5);
+    }
+  }
+}
+
+// ====== Flying ======
+function stepPlane(dt,steer,vert){
+  let turn=0;
+  if(steer){
+    if(keys.ArrowLeft||keys.KeyA) turn+=1;
+    if(keys.ArrowRight||keys.KeyD) turn-=1;
+  }
+  if(vert){
+    const up=(keys.ArrowUp||keys.KeyW)?1:0, dn=(keys.ArrowDown||keys.KeyS)?1:0;
+    P.vy+=((up-dn)*SETTINGS.climbRate-P.vy)*Math.min(1,dt*4);
+    P.alt=Math.min(SETTINGS.maxAltitude,P.alt+P.vy*dt);
+    if(freeFly) P.alt=Math.max(P.alt,SETTINGS.crashHeight+1.5);
+  }
+  P.f.applyAxisAngle(P.u,turn*SETTINGS.turnSpeed*dt);
+  const ang=P.speed*dt/(R+P.alt);
+  tmpA.crossVectors(P.u,P.f).normalize();
+  P.u.applyAxisAngle(tmpA,ang);
+  P.f.applyAxisAngle(tmpA,ang);
+  P.u.normalize();
+  P.f.addScaledVector(P.u,-P.f.dot(P.u)).normalize();
+  P.bank+=(turn*0.7-P.bank)*Math.min(1,dt*6);
+}
+function placePlane(){
+  planeRoot.position.copy(planePos());
+  tmpB.crossVectors(P.f,P.u);
+  tmpC.copy(P.f).negate();
+  mat.makeBasis(tmpB,P.u,tmpC);
+  planeRoot.quaternion.setFromRotationMatrix(mat);
+  planeModel.rotation.z=P.bank;
+}
+function updateCamera(){
+  const p=planePos();
+  camera.up.copy(P.u);
+  camera.position.copy(p).addScaledVector(P.f,-16).addScaledVector(P.u,6.5);
+  if(shake>0){
+    const s=shake*SETTINGS.shakeAmount*0.6;
+    camera.position.x+=(Math.random()-.5)*s;
+    camera.position.y+=(Math.random()-.5)*s;
+    camera.position.z+=(Math.random()-.5)*s;
+  }
+  tmpA.copy(p).addScaledVector(P.f,12);
+  camera.lookAt(tmpA);
+}
+function explode(){
+  const p=planePos();
+  burst(p,FIRE,70,40);
+  burst(p,[0x555555,0x888888],30,25);
+  boom();
+  shake=2;
+  planeModel.visible=false;
+  boomT=1.8;
+  setMode('boom');
+}
+function hitStorm(s){
+  if(freeFly){
+    invinc=0.8;
+    burst(s.pos,[0xffee58,0xffffff,0x9fa8da],20,20);
+    placeOne(s);
+    sfx.splash();
+    return;
+  }
+  if(hasShield()&&shieldT<=0){
+    shieldT=(avatar==='unicorn'?unicornRecharge():shieldRecharge());
+    invinc=0.8;
+    burst(s.pos,[0x64b5f6,0xffffff],25,25);
+    placeOne(s);
+    sfx.good();
+    say('🛡️ Shield blocked the storm!',1.6);
+    return;
+  }
+  health-=1;
+  invinc=SETTINGS.invincibleTime;
+  shake=1;
+  updateHud();
+  burst(s.pos,[0xffee58,0xffffff,0x9fa8da],25,25);
+  placeOne(s);
+  if(health<=0){ explode(); }
+  else { sfx.bad(); say('Zap! Watch out for storms!',1.6); }
+}
+function checkStorms(){
+  if(mode==='boom') return;
+  const p=planePos();
+  let warn=false;
+  for(const s of storms){
+    if(!s.g.visible) continue;
+    const d=p.distanceTo(s.pos);
+    if(d<SETTINGS.stormHitRadius && invinc<=0){ hitStorm(s); return; }
+    if(d<45){
+      tmpA.subVectors(s.pos,p);
+      if(tmpA.dot(P.f)>0) warn=true;
+    }
+  }
+  setWarn(warn?'⚠️ Storm ahead!':(P.alt<SETTINGS.lowWarnHeight?'⚠️ Too low! Pull up!':''));
+}
+let beamCD=0;
+let beamEnergy=SETTINGS.beamShots, beamLocked=false;
+const BLUEFIRE=[0x1e88ff,0x4fc3f7,0x00e5ff,0xffffff];
+function fireBeam(){
+  beamCD=SETTINGS.beamCooldown;
+  const fire=(avatar==='dragon');
+  const bs=BEAM_STYLES[beamOwned?beamStyle:'normal'], rng=SETTINGS.beamRange*bs.range*dragonRange(), wid=SETTINGS.beamWidth*bs.width;
+  const p=planePos();
+  const side=new THREE.Vector3().crossVectors(P.f,P.u).normalize();
+  const rel=new THREE.Vector3();
+  let hit=0;
+  for(const s of storms){
+    if(!s.g.visible) continue;
+    rel.subVectors(s.pos,p);
+    const fw=rel.dot(P.f), sd=rel.dot(side);
+    if(fw>0&&fw<rng&&Math.abs(sd)<wid){
+      hit++;
+      burst(s.pos,fire?BLUEFIRE:[0xffee58,0xffffff,0x00e5ff],30,25);
+      s.g.visible=false; s.respawn=SETTINGS.beamRespawn;
+    }
+  }
+  const ax=new THREE.Vector3().crossVectors(P.u,P.f).normalize();
+  for(let d=4;d<=rng;d+=6){
+    const u2=P.u.clone().applyAxisAngle(ax,d/(R+P.alt));
+    burst(u2.multiplyScalar(R+P.alt),fire?BLUEFIRE:[0x00e5ff,0xffffff],1,0);
+  }
+  if(fire) tone(300,.2,'sawtooth',.1,-150); else tone(900,.15,'sawtooth',.08,-600);
+  if(hit){
+    sfx.good();
+    if(!freeFly){
+      const pts=hit*SETTINGS.stormZapPoints;
+      addScore(pts);
+      say('Zap! Storm cloud gone! +'+pts+' points',1.2);
+    } else say('Zap! Storm cloud gone!',1.2);
+  }
+}
+function tryLand(){
+  if((mode==='fly'||mode==='earth')&&psecAvail()&&nearPsec()){ foundPlanetSecret(); return; }
+  if(mode==='moon'){ tryPlanetBattle(); return; }
+  if(mode!=='fly'||landCool>0) return;
+  if(freeFly){ say('Free Fly has no landing. Just enjoy flying!',2); return; }
+  const c=pillarAt();
+  if(!c){ say('Fly into a yellow pillar to land!',1.8); sfx.splash(); return; }
+  landTarget=c; landT=0; landSpeed0=P.speed;
+  secretLanding=false;
+  setupRunway(c); teleportToApproach();
+  setMode('descend'); setWarn('');
+  planeModel.visible=true;
+  sfx.land();
+  say('Teleported! Land on the runway in '+c.name+'!',3);
+}
+
+// ====== Battle ======
+const BAD_GUYS=['👾','🤖','👻','🐙','🦂','🐲'];
+function renderEnemies(){
+  $('enemies').innerHTML=B.enemies.map((e,i)=>'<span class="'+(i<B.defeated?'dead':'')+'"'+(i===B.defeated&&B.hits%SETTINGS.questionsPerBadGuy>0?' style="opacity:.6"':'')+'>'+e+'</span>').join('');
+}
+function renderBHearts(){
+  $('bHearts').textContent='Plane: '+'❤️'.repeat(Math.max(0,health))+'🖤'.repeat(Math.max(0,startHP()-health));
+}
+function startBattle(c,isPlanet){
+  B={c:c,level:c.level,planet:!!isPlanet,defeated:0,hits:0,asked:0,missed:[],cur:null,locked:false,enemies:[]};
+  const off=Math.floor(Math.random()*BAD_GUYS.length);
+  const nBad=isPlanet?SETTINGS.planetBadGuys+(c.id==='neptune'?SETTINGS.neptuneExtraBadGuys:0):SETTINGS.badGuysPerContinent;
+  for(let i=0;i<nBad;i++) B.enemies.push(BAD_GUYS[(off+i)%BAD_GUYS.length]);
+  for(const k in keys) keys[k]=false;
+  setMode('battle');
+  $('msg').textContent=''; msgT=0;
+  $('battle').classList.remove('hidden');
+  $('bContinue').classList.add('hidden');
+  $('answerForm').classList.remove('hidden');
+  $('bSkip').classList.add('hidden');
+  $('bTitle').textContent='Battle in '+c.name+' (Level '+c.level+')';
+  renderEnemies(); renderBHearts();
+  nextQuestion();
+}
+function nextQuestion(){
+  if(!B||mode!=='battle') return;
+  let it=null;
+  const i=B.missed.findIndex(m=>m.due<=B.asked);
+  if(i>=0) it=B.missed.splice(i,1)[0]; else it=makeQuestion(B.level);
+  B.asked++;
+  B.cur=it; B.locked=false;
+  $('question').textContent=it.q;
+  $('answer').value='';
+  $('feedback').textContent=it.again?'This one came back. You can do it!':'';
+  $('answer').focus();
+}
+function correct(){
+  B.locked=true;
+  sfx.good();
+  addScore(Math.round(SETTINGS.pointsPerBadGuy*B.level/SETTINGS.questionsPerBadGuy));
+  B.hits++;
+  const justBeat=(B.hits%SETTINGS.questionsPerBadGuy===0);
+  if(justBeat) B.defeated++;
+  renderEnemies();
+  burst(planePos(),SPARK,justBeat?25:10,20);
+  if(B.defeated>=B.enemies.length){
+    $('feedback').textContent='🎉 All the bad guys are beaten!';
+    $('question').textContent=B.c.name+' is safe!';
+    $('answerForm').classList.add('hidden');
+    $('bSkip').classList.add('hidden');
+    const b=$('bContinue'); b.textContent=B.planet?'Blast off! 🚀':'Claim your ⭐'; b.classList.remove('hidden'); b.focus();
+    sfx.star();
+  } else {
+    $('feedback').textContent=justBeat?'✅ Zap! Bad guy beaten!':'✅ Hit! One more question for this bad guy!';
+    setTimeout(nextQuestion,800);
+  }
+}
+function wrong(){
+  B.locked=true;
+  sfx.bad();
+  health-=(B.planet&&B.c.id==='neptune')?SETTINGS.neptuneWrongDamage:SETTINGS.wrongAnswerDamage;
+  shake=0.6;
+  updateHud(); renderBHearts();
+  const card=$('card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+  $('feedback').textContent='❌ Oops! The answer is '+B.cur.a+'. This one will come back.';
+  B.missed.push({q:B.cur.q,a:B.cur.a,due:B.asked+SETTINGS.retryAfter,again:true});
+  B.wrongCount=(B.wrongCount||0)+1;
+  if(B.planet && planetIdx<PLANETS.length-1 && B.wrongCount>=SETTINGS.skipAfterWrong && health>0){
+    $('bSkip').classList.remove('hidden');
+  }
+  if(health<=0){
+    setTimeout(()=>{
+      if(mode==='battle'){ B=null; $('battle').classList.add('hidden'); explode(); }
+    },1600);
+    return;
+  }
+  setTimeout(nextQuestion,2200);
+}
+function submitAnswer(){
+  initAudio();
+  if(mode!=='battle'||!B||B.locked) return;
+  const v=parseAns($('answer').value);
+  if(v===null){ $('feedback').textContent='Type a number for your answer.'; return; }
+  if(v===B.cur.a) correct(); else wrong();
+}
+$('answerForm').addEventListener('submit',e=>{ e.preventDefault(); submitAnswer(); });
+$('zap').addEventListener('click',e=>{ e.preventDefault(); submitAnswer(); });
+$('answer').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); submitAnswer(); }
+});
+function finishContinent(){
+  if(!B) return;
+  if(B.planet){ finishPlanet(); return; }
+  const c=B.c; B=null;
+  $('battle').classList.add('hidden');
+  stars.add(c.id);
+  health=Math.min(MAX_HEALTH,health+SETTINGS.healOnStar);
+  addScore(500);
+  save(); drawLabel(c); updateHud();
+  if(stars.size>=CONTINENTS.length){
+    if(runTime<=SETTINGS.bonusTimeLimit){ gotBonus=true; addScore(SETTINGS.bonusPoints); goMoon(); }
+    else showWin();
+    return;
+  }
+  refreshStorms();
+  setMode('takeoff'); takeT=0; setWarn('');
+  invinc=1;
+  landCool=1.5;
+  say('⭐ Star for '+c.name+'! Fly to the next continent!',3.5);
+}
+$('bContinue').onclick=finishContinent;
+$('bSkip').onclick=()=>{
+  if(!B||!B.planet||planetIdx>=PLANETS.length-1) return;
+  B=null;
+  $('battle').classList.add('hidden');
+  $('bSkip').classList.add('hidden');
+  score=Math.max(0,score-SETTINGS.skipCost); save(); updateHud();
+  planetIdx++;
+  goPlanet(planetIdx);
+  say('Skipped ahead! That cost '+SETTINGS.skipCost+' points. Welcome to '+PLANETS[planetIdx].name+'!',5);
+};
+$('moonDone').onclick=goEarth;
+function planetPointsTotal(i){
+  const p=PLANETS[i];
+  const bad=SETTINGS.planetBadGuys+(p.id==='neptune'?SETTINGS.neptuneExtraBadGuys:0);
+  const battle=bad*SETTINGS.pointsPerBadGuy*p.level;
+  const rings=Math.min(SETTINGS.ringCount,SETTINGS.planetRingBase+i)*SETTINGS.pointsPerRing;
+  return battle+1000*(i+1)+rings;
+}
+$('useSkip').onclick=()=>{
+  if(freeFly||!onPlanet||skips<=0||secretGame||secretLanding) return;
+  if(!(mode==='moon'||(mode==='battle'&&B&&B.planet))) return;
+  skips--; saveSkips();
+  health=Math.min(MAX_HEALTH,health+SETTINGS.skipHeart);
+  const pts=planetPointsTotal(planetIdx);
+  const nm=PLANETS[planetIdx].name;
+  B=null;
+  $('battle').classList.add('hidden');
+  $('bSkip').classList.add('hidden');
+  $('useSkip').classList.add('hidden');
+  endRings();
+  addScore(pts);
+  let newPilot='';
+  if(planetIdx===4&&!starUnlocked){ starUnlocked=true; saveAvatar(); newPilot=' You unlocked the Star Pilot! Pick it on the title screen.'; }
+  if(planetIdx>=PLANETS.length-1){ meetAlien(); return; }
+  planetIdx++;
+  goPlanet(planetIdx);
+  say('Skipped '+nm+'! You got '+pts+' points. Welcome to '+PLANETS[planetIdx].name+'! You have '+skips+' skips left. You got a heart back!'+newPilot,8);
+};
+function leaveFree(){
+  freeFly=false; B=null;
+  buildFreeRings();
+  setMoonView(false); onPlanet=false; endRings();
+  prepareWorld();
+  showTitle();
+}
+function updateFreeBtn(){
+  const nxt=!onPlanet?PLANETS[0].name:(planetIdx<PLANETS.length-1?PLANETS[planetIdx+1].name:'Earth');
+  $('freePlanet').textContent='🪐 Go to '+nxt;
+}
+$('freeExit').onclick=leaveFree;
+$('freePlanet').onclick=()=>{
+  if(!freeFly) return;
+  if(!onPlanet) goPlanet(0);
+  else if(planetIdx<PLANETS.length-1) goPlanet(planetIdx+1);
+  else goEarth();
+};
+$('earthDone').onclick=backToSpace;
+
+// ====== Main loop ======
+function update(dt){
+  T+=dt;
+  if(mode==='fly'||mode==='takeoff'||mode==='descend'||mode==='landing'||mode==='battle') runTime+=dt;
+  planetPillar.m.visible=(mode==='moon'&&!ringGame&&!freeFly);
+  planetPillar.mat.opacity=0.35+0.12*Math.sin(T*4);
+  secret.g.visible=secretAvail();
+  psec.g.visible=psecAvail();
+  psec.mat.opacity=0.22+0.1*Math.sin(T*5);
+  if(shieldT>0) shieldT-=dt;
+  {
+    const showSk=!freeFly&&onPlanet&&skips>0&&!secretGame&&!secretLanding&&(mode==='moon'||(mode==='battle'&&B&&B.planet));
+    $('useSkip').classList.toggle('hidden',!showSk);
+    const skTxt='⏭ Use a Skip ('+skips+')';
+    if($('useSkip').textContent!==skTxt) $('useSkip').textContent=skTxt;
+  }
+  secret.mat.opacity=0.3+0.15*Math.sin(T*5);
+  if(msgT>0){ msgT-=dt; if(msgT<=0) $('msg').textContent=''; }
+  $('hTime').textContent='⏱ '+fmtTime(runTime)+(hasShield()?(shieldT<=0?'  🛡️ ready':'  🛡️ '+Math.ceil(shieldT)):'')+((beamOwned&&avatar!=='dragon')?'  💥 '+Math.floor(beamEnergy)+'/'+SETTINGS.beamShots+(beamLocked?' charging':''):'');
+  if(shake>0) shake=Math.max(0,shake-dt*2);
+  if(landCool>0) landCool-=dt;
+  if(beamCD>0) beamCD-=dt;
+  const laser=beamOwned&&avatar!=='dragon';
+  if(laser&&!(keys.KeyF&&beamEnergy>=1&&!beamLocked)) beamEnergy=Math.min(SETTINGS.beamShots,beamEnergy+SETTINGS.beamShots/SETTINGS.beamRechargeTime*dt);
+  if(beamLocked&&beamEnergy>=SETTINGS.beamRestartAt) beamLocked=false;
+  if((beamOwned||avatar==='dragon')&&keys.KeyF&&beamCD<=0&&(mode==='fly'||mode==='moon')){
+    if(laser){
+      if(beamLocked||beamEnergy<1){ beamLocked=true; }
+      else { beamEnergy-=1; fireBeam(); }
+    } else fireBeam();
+  }
+  storms.forEach((s,i)=>{
+    if(s.respawn>0&&!s.g.visible&&(mode==='fly'||mode==='moon')){
+      s.respawn-=dt;
+      if(s.respawn<=0&&i<stormsActive()){ placeOne(s); s.g.visible=true; }
+    }
+  });
+  const playing=(mode==='fly'||mode==='takeoff'||mode==='landing'||mode==='descend'||mode==='moon');
+  if(invinc>0 && playing){
+    invinc-=dt;
+    planeModel.visible=invinc<=0||Math.floor(invinc*12)%2===0;
+  }
+  storms.forEach(s=>{
+    if(s.g.visible) s.bolt.scale.setScalar(0.8+0.3*Math.sin(T*8+s.phase));
+    if(s.g.visible && s.axis && (mode==='fly'||mode==='takeoff'||mode==='descend'||mode==='moon')){
+      const sp=(SETTINGS.stormSpeedBase+SETTINGS.stormSpeedPerStar*stars.size+(onPlanet?SETTINGS.planetStormSpeedPerLevel*planetIdx:0)+(onPlanet&&planetIdx===7?SETTINGS.neptuneExtraStormSpeed:0))*stormSlowMul()*(secretGame?SETTINGS.secretStormFaster:1);
+      s.u.applyAxisAngle(s.axis,sp*dt/(R+SETTINGS.flyHeight)).normalize();
+      s.pos.copy(s.u).multiplyScalar(R+SETTINGS.flyHeight);
+      s.g.position.copy(s.pos);
+      s.g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),s.u);
+    }
+  });
+  pillars.forEach(p=>{
+    p.m.visible=!freeFly&&!stars.has(p.c.id)&&(mode==='fly'||mode==='takeoff'||mode==='title'||mode==='over');
+    runway.visible=(mode==='descend');
+    p.mat.opacity=0.3+0.12*Math.sin(T*4);
+  });
+  if(mode==='fly'){
+    stepPlane(dt,true,true);
+    if(P.alt<=SETTINGS.crashHeight){ say('You flew too low and crashed!',2); explode(); }
+    stormTime+=dt;
+    const extraNow=Math.floor(stormTime/SETTINGS.secondsPerExtraStorm);
+    if(extraNow!==lastExtra){
+      lastExtra=extraNow;
+      refreshStorms();
+      if(stormsActive()<SETTINGS.maxStorms) say('More storm clouds are coming!',1.6);
+    }
+    checkStorms();
+    if(mode==='fly'){
+      const pc=freeFly?null:pillarAt();
+      if(psecAvail()&&nearPsec()) setHint((touchOn?'Tap 🛬':'Press Space')+' to open the present! 🎁');
+      else if(pc) setHint((touchOn?'Tap 🛬':'Press Space')+' to land in '+pc.name+'!');
+      else setHint(freeFly?'Free Fly: go anywhere, no crashes, infinite lives!':'Fly into a yellow pillar to land 🛬');
+      trailT+=dt;
+      
+    }
+  } else if(mode==='takeoff'){
+    takeT+=dt;
+    const k=Math.min(1,takeT/1.2);
+    P.alt=0.9+(SETTINGS.flyHeight-0.9)*k;
+    P.speed=Math.max(8,SETTINGS.startSpeed*k);
+    stepPlane(dt,true);
+    if(takeT>=1.2){ P.alt=SETTINGS.flyHeight; P.speed=SETTINGS.startSpeed; setMode('fly'); }
+  } else if(mode==='descend'){
+    let rateMul=1;
+    if(keys.ArrowDown||keys.KeyS) rateMul=1.7;
+    if(keys.ArrowUp||keys.KeyW) rateMul=0.5;
+    P.sink+=(SETTINGS.descentRate*rateMul-P.sink)*Math.min(1,dt*3);
+    P.alt=Math.max(0.9,P.alt-P.sink*dt);
+    P.speed=SETTINGS.descentSpeed;
+    stepPlane(dt,true);
+    P.speed=SETTINGS.descentSpeed;
+    if(secretLanding){
+      if(P.alt<=0.9 && !onRunway()){
+        secretLanding=false;
+        landCool=1; shake=0.8;
+        resetPlane(); refreshStorms(); invinc=1.5;
+        setMode('moon');
+        sfx.bad();
+        say('You missed the skinny runway! Try again.',3);
+      } else if(P.alt<=0.9 && P.sink>SETTINGS.hardLandingSink){
+        say('Too fast! Hard landing, you crashed!',3);
+        explode();
+      } else if(P.alt<=0.9){
+        P.speed=0;
+        planeModel.visible=true;
+        burst(planePos(),[0x81d4fa,0xffffff],20,14);
+        sfx.land();
+        startSecretRings();
+      } else {
+        setHint('Land on the skinny runway! Height: '+Math.round(P.alt)+' m.'+(P.sink>SETTINGS.hardLandingSink?' ⚠️ Too fast! Press Up!':' Up = slower, Down = faster. Touch down gently!'));
+      }
+    } else {
+      const dr=continentIndexAt(P.u.x,P.u.y,P.u.z);
+      const inside=dr.ci>=0&&CONTINENTS[dr.ci].id===landTarget.id;
+      if(!inside){
+        const nm=landTarget.name;
+        P.alt=SETTINGS.flyHeight; P.speed=SETTINGS.startSpeed;
+        landCool=1; invinc=1; shake=0.8;
+        setMode('fly');
+        sfx.bad();
+        say('You flew out of '+nm+'! Fly back into the pillar and try again.',3);
+      } else if(P.alt<=0.9 && !onRunway()){
+        P.alt=SETTINGS.flyHeight; P.speed=SETTINGS.startSpeed;
+        landCool=1; invinc=1; shake=0.8;
+        setMode('fly');
+        sfx.bad();
+        say('You missed the runway! Fly into the pillar and try again.',3);
+      } else if(P.alt<=0.9 && P.sink>SETTINGS.hardLandingSink){
+        say('Too fast! Hard landing, you crashed!',3);
+        explode();
+      } else if(P.alt<=0.9){
+        P.speed=0;
+        planeModel.visible=true;
+        burst(planePos(),[0xd7ccc8,0xffffff],14,12);
+        sfx.land();
+        startBattle(landTarget);
+      } else {
+        setWarn(dr.ratio>0.75?'⚠️ Stay over '+landTarget.name+'!':'');
+        setHint('Land on the runway! Height: '+Math.round(P.alt)+' m.'+(P.sink>SETTINGS.hardLandingSink?' ⚠️ Too fast! Press Up!':' Up = slower, Down = faster. Touch down gently!'));
+      }
+    }
+  } else if(mode==='landing'){
+    landT+=dt;
+    const k=Math.min(1,landT/SETTINGS.landingTime);
+    P.alt=SETTINGS.flyHeight+(0.9-SETTINGS.flyHeight)*k;
+    P.speed=landSpeed0*(1-k);
+    stepPlane(dt,false);
+    if(k>=1){
+      P.speed=0; P.alt=0.9;
+      planeModel.visible=true;
+      burst(planePos(),[0xd7ccc8,0xffffff],14,12);
+      startBattle(landTarget);
+    }
+  } else if(mode==='moon'){
+    stepPlane(dt,true,true);
+    if(P.alt<=SETTINGS.crashHeight){ say('You flew too low and crashed!',2); explode(); }
+    checkStorms();
+    if(ringGame&&mode==='moon') updateRings(dt);
+    if(mode==='moon'&&!ringGame){
+      const near=P.u.dot(planetPillar.d)>Math.cos(SETTINGS.pillarRadius/R);
+      const nearSec=(secretAvail()&&nearSecret())||(psecAvail()&&nearPsec());
+      const gnear=psecAvail()&&nearPsec();
+      if(freeFly) setHint(gnear?(touchOn?'Tap 🛬':'Press Space')+' to open the present! 🎁':PLANETS[planetIdx].name+': fly anywhere! Find the red dot on the map for a present.');
+      else setHint((near||nearSec)?(touchOn?'Tap 🛬':'Press Space')+(nearSec?' to go down the hole!':' to start the boss battle!'):PLANETS[planetIdx].name+' ('+(planetIdx+1)+' of '+PLANETS.length+'): dodge the storms and fly into the orange pillar!');
+    }
+  } else if(mode==='earth'){
+    stepPlane(dt,true,true);
+    P.alt=Math.max(3,P.alt);
+    if(psecAvail()&&nearPsec()) setHint((touchOn?'Tap 🛬':'Press Space')+' to open the present! 🎁');
+    else setHint(freeFly?'Welcome home to Earth! Find the red dot on the map for a present.':'Welcome home to Earth! Press the rocket button to go back to space.');
+  } else if(mode==='boom'){
+    boomT-=dt;
+    if(boomT<=0) showOver();
+  } else if(mode==='title'||mode==='over'||mode==='win'){
+    P.speed=30;
+    stepPlane(dt,false);
+  }
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.life-=dt;
+    if(p.life<=0){ scene.remove(p.m); p.m.material.dispose(); particles.splice(i,1); continue; }
+    p.m.position.addScaledVector(p.v,dt);
+    p.v.multiplyScalar(Math.pow(0.1,dt));
+    p.m.scale.setScalar(Math.max(0.05,p.life/p.life0));
+  }
+  makeTrail(dt);
+  updateFreeRings();
+  drawMini();
+  updateAlt();
+  placePlane();
+  updateCamera();
+}
+// ====== Mini map and height meter ======
+const mm=$('miniMap'), mmx=mm.getContext('2d');
+function mmXY(u){
+  const la=Math.asin(Math.max(-1,Math.min(1,u.y)));
+  let ph=Math.atan2(u.z,-u.x); if(ph<0) ph+=Math.PI*2;
+  return [ph/(Math.PI*2)*mm.width,(0.5-la/Math.PI)*mm.height];
+}
+function mmDot(u,color,r){
+  const p=mmXY(u);
+  mmx.fillStyle=color; mmx.beginPath(); mmx.arc(p[0],p[1],r,0,Math.PI*2); mmx.fill();
+}
+function drawMini(){
+  if(mm.classList.contains('hidden')) return;
+  const img=(onPlanet?moonMesh:globe).material.map.image;
+  try{ mmx.drawImage(img,0,0,mm.width,mm.height); }catch(e){}
+  if(onPlanet){
+    if(!ringGame&&!freeFly) mmDot(planetPillar.d,'#ff7043',4);
+  }
+  else if(!freeFly) pillars.forEach(p=>{ if(!stars.has(p.c.id)) mmDot(p.d,'#ffe033',3.5); });
+  const gd=d=>{ mmDot(d,'#fff',6); mmDot(d,'#ff1744',4.5); };
+  if(freeFly) freeRings.forEach(r=>mmDot(r.d,'#ffd54f',3));
+  if(psecAvail()) gd(psec.d);
+  if(secretAvail()) gd(secret.d);
+  const p=mmXY(P.u);
+  mmx.fillStyle='#fff'; mmx.strokeStyle='#e53935'; mmx.lineWidth=2;
+  mmx.beginPath(); mmx.arc(p[0],p[1],4.5,0,Math.PI*2); mmx.fill(); mmx.stroke();
+}
+const altFill=$('altFill');
+(function(){
+  const mx=SETTINGS.maxAltitude;
+  const c=SETTINGS.crashHeight/mx*100, w=SETTINGS.lowWarnHeight/mx*100;
+  $('altMeter').style.background='linear-gradient(to top,#e53935 0%,#e53935 '+c+'%,#ff9800 '+c+'%,#ff9800 '+w+'%,rgba(10,20,55,.7) '+w+'%)';
+  $('altStorm').style.bottom=(SETTINGS.flyHeight/mx*100)+'%';
+  $('altStormIcon').style.bottom=(SETTINGS.flyHeight/mx*100)+'%';
+})();
+function updateAlt(){
+  if($('altMeter').classList.contains('hidden')) return;
+  const f=Math.max(0,Math.min(1,P.alt/SETTINGS.maxAltitude));
+  altFill.style.height=(f*100)+'%';
+  altFill.style.background=P.alt<SETTINGS.crashHeight+1?'#ff5252':(P.alt<SETTINGS.lowWarnHeight?'#ffb74d':'#4fc3f7');
+  $('altTxt').textContent=Math.round(P.alt)+' m';
+}
+let lastT=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(0.05,Math.max(0,(now-lastT)/1000));
+  lastT=now;
+  update(dt);
+  renderer.render(scene,camera);
+}
+
+prepareWorld();
+updateHud();
+applyAvatar();
+updateBeamBtn();
+showTitle();
+requestAnimationFrame(frame);
+window.skyGlobeLoaded=true;
+</script>
+</body>
+</html>

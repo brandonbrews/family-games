@@ -1,5 +1,13 @@
 [
   {
+    "slug": "robot-pilot-sky-globe",
+    "title": "Robot Pilot Sky Globe",
+    "emoji": "🚀",
+    "by": "Asa",
+    "about": "Fly a robot plane around the globe, dodge storms, land on continents and planets, and beat math bad guys.",
+    "date": "2027-01-01"
+  },
+  {
     "slug": "buzz-quiz",
     "title": "Buzz Quiz",
     "emoji": "🔔",
