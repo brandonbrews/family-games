@@ -13,7 +13,7 @@ siloed on each Chromebook.
 | `template-game.html` | The next step when they're curious about code: the same game with a SETTINGS block at the top of the script. Change only the numbers and words between quotes; leave the punctuation alone. |
 | `star-catcher.html` | The game from earlier this month, included as a second example to remix. |
 | `capital-quest.html` | Road-trip fact game: name state capitals, collect all 50 stamps. Pick-from-4 mode (West-only filter for Bowden) or type-the-answer mode (Asa); missed states come back sooner, stamps save on that Chromebook. |
-| `kid-games/` | **Games We Invented**, the public page of games the boys design in the Game Maker, a private page you open in Claude. To publish one, add its HTML file here and an entry at the top of `games.json`. |
+| `kid-games/` | Games the boys design in the Game Maker, a private page you open in Claude. To publish one, add its HTML file here and an entry at the top of `games.json`. The arcade page shows it by itself, so it needs no card. |
 | `GAMES.md` | **The ledger** — master list of every game: theme, learning goal, status, bugs, playtest notes, ideas, decisions. Update it in the same session whenever a game changes. |
 | `IDEAS.md` | Graded game ideas (first game → stretch goals) plus designer tips for talking to an AI. |
 | `SPACE-PIG-PLAN.md` | The plan for the flagship math game to build together over break. |
@@ -71,11 +71,18 @@ design and build, you (or Asa, supervised) do the publishing step.
 2. Test it by opening the file on a Chromebook.
 3. Upload it to the repo (Add file → Upload files). Uploading a file with
    the same name replaces it; history keeps the old version.
-4. Add a card for it on `index.html` (copy an existing card, change the
+4. If it isn't in `kid-games/`, add a card for it on `index.html` (copy an existing card, change the
    link/emoji/words) and upload that too.
 5. Update its row in `GAMES.md` (status, any bugs or playtest notes) and
    upload that too — the ledger only works if it travels with the games.
 6. Refresh the arcade link. Done — it's live for everyone.
+
+### Taking a game off the arcade
+
+On the family dashboard, open **Parents**, then **Arcade games**, and tap
+**Hide** next to the game. **Show** brings it back. Hiding takes the game off
+the arcade and the dashboard's Play page. The file stays here, so a link
+straight to the game still works.
 
 ## Safety notes (public repo)
 

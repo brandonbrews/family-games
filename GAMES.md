@@ -26,8 +26,8 @@ or a playtest teaches us something. One line per game in the table; details belo
 | Poetry Verse Quest | — | Complete the memorized verse | Grammar | 💡 Idea | — |
 | Timeline Order | — | Put history events in order, defend why | Logic | 💡 Idea | — |
 
-Games the boys make in the Game Maker are listed on [Games We Invented](kid-games/index.html)
-and in `kid-games/games.json`. Claude adds one when Dad says to publish it.
+Games the boys make in the Game Maker are in `kid-games/games.json` and show on the
+[arcade page](index.html) with the rest. Claude adds one when Dad says to publish it.
 
 ## Design principles (apply to every game)
 
